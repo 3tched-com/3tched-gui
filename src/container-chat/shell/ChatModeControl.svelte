@@ -38,7 +38,7 @@
   {#each modes as entry (entry.id)}
     <label><input type="radio" name="chat-mode" checked={$context?.mode === entry.id}
       disabled={!!$active || (entry.id === 'project' && !$context?.project)}
-      onchange={() => void pickMode(entry.id)} />{entry.label}</label>
+      onchange={() => void pickMode(entry.id)} />{$context?.labels?.[entry.id] ?? entry.label}</label>
   {/each}
   <span role="status">{$context ? note : contextError || 'Reading current chat mode…'}</span>
 </fieldset>

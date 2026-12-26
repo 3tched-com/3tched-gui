@@ -60,7 +60,7 @@ export type Subscribe = (pluginIds: string[], signal?: AbortSignal, tags?: strin
 export type SessionStatus = 'disconnected' | 'connecting' | 'live' | 'stopped' | 'error';
 
 type CatalogState = { components?: SealedComponent[]; error?: string };
-type Context = { mode: ChatMode; allowed: ChatMode[]; project: string };
+type Context = { mode: ChatMode; allowed: ChatMode[]; project: string; labels?: Partial<Record<ChatMode, string>> };
 type Activity = 'turn' | 'context' | 'model';
 
 // Only a terminal refusal proves a write had no effect. A transport failure,
@@ -801,7 +801,13 @@ export class Session {
       }
       const project = typeof body.project_id === 'string' ? body.project_id : '';
       if (body.mode === 'project' && !project) throw new Error('Missing current project.');
-      const context = { mode: body.mode, allowed: body.allowed_modes, project };
+      const labels: Partial<Record<ChatMode, string>> = {};
+      if (body.mode_labels && typeof body.mode_labels === 'object') {
+        for (const [mode, label] of Object.entries(body.mode_labels)) {
+          if (isChatMode(mode) && typeof label === 'string' && label.trim()) labels[mode] = label;
+        }
+      }
+      const context = { mode: body.mode, allowed: body.allowed_modes, project, labels };
       this.contextUnknown = false;
       this.current.set(context);
       return context;
@@ -871,7 +877,7 @@ export class Session {
           throw new Error('The chat context receipt did not match the selection.');
         }
         this.contextUnknown = false;
-        this.current.set({ mode, project: project_id ?? '', allowed: current.allowed });
+        this.current.set({ ...current, mode, project: project_id ?? '' });
       } catch (error) {
         if (current === get(this.current) && !isRefused(error)) {
           this.contextUnknown = true;
