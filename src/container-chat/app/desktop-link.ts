@@ -1,13 +1,14 @@
 import type { Spec } from '@json-render/core';
-import { DesktopWire, type DisplayRecord } from '../desktop/wire';
+import { DesktopWire, type TabRecord } from '../desktop/wire';
+import { DesktopScreen } from '../desktop/screen';
 import { applyDesktopPatches } from '../desktop/xfce-catalog';
 
-const stateLabel: Record<string, string> = {
+const stateLabel = {
   starting: 'Starting the desktop',
   ready: 'Desktop ready',
   viewOnly: 'View only',
   interrupted: 'Desktop interrupted',
-  denied: 'Desktop denied',
+  denied: 'Desktop access denied',
   unavailable: 'Desktop unavailable',
   busy: 'Desktop busy',
   inUse: 'Desktop already in use',
@@ -16,8 +17,11 @@ const stateLabel: Record<string, string> = {
   disconnected: 'Desktop disconnected'
 };
 
-const WORKING: Record<string, true> = { starting: true, ready: true, viewOnly: true };
 const CHUNK = 0x8000;
+const CREDIT_INTERVAL = 96n * 1024n;
+// One base64-encoded 64-KiB DesktopWire record plus its SSE/JSON envelope.
+const MAX_EVENT = 96 * 1024;
+const MAX_RETURNS = 16;
 
 function decode64(value: string): Uint8Array {
   const raw = atob(value);
@@ -34,73 +38,82 @@ function encode64(bytes: Uint8Array): string {
   return btoa(raw);
 }
 
-/**
- * One admitted desktop carried by its own chat turn. The door mixes `data-xfce`
- * tab parts into that turn's chunked body; actions return on the same URL.
- */
+/** An admitted desktop on one chat turn. All replies return on that turn's URL. */
 export class DesktopLink {
   readonly ended: Promise<void>;
   #resolveEnded!: () => void;
   #turn = crypto.randomUUID();
   #abort = new AbortController();
   #wire = new DesktopWire();
+  #epoch = 0;
+  #consumed = 0n;
+  #credited = 0n;
+  #creditTimer?: ReturnType<typeof setTimeout>;
+  #pendingFrame = 0;
+  #returns: Uint8Array[] = [];
+  #sending = false;
   #spec: Spec | null = null;
-  #onSpec: ((spec: Spec | null) => void) | undefined;
-  #notify: ((note: string) => void) | undefined;
-  #failed = false;
+  #onSpec?: (spec: Spec | null) => void;
+  #notify?: (note: string) => void;
+  #screen?: DesktopScreen;
+  #viewer?: { canvas: HTMLCanvasElement; shown: (visible: boolean) => void };
   #note = 'Opening the desktop';
 
-  private constructor() {
+  private constructor(screen: boolean) {
     this.ended = new Promise<void>((resolve) => { this.#resolveEnded = resolve; });
+    if (screen) this.#screen = new DesktopScreen();
     void this.#load();
   }
 
-  static connect(): DesktopLink {
-    return new DesktopLink();
+  static connect({ screen = false } = {}): DesktopLink {
+    return new DesktopLink(screen);
   }
+
+  get note(): string { return this.#note; }
 
   async #load(): Promise<void> {
     try {
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
-        cache: 'no-store',
+        cache: 'no-store', credentials: 'omit',
         signal: this.#abort.signal,
-        body: JSON.stringify({ id: this.#turn, desktop: true })
+        body: JSON.stringify({ id: this.#turn, desktop: true, ...(this.#screen && { screen: true }) })
       });
       if (!response.ok || !response.body) throw new Error(`Desktop turn refused (${response.status})`);
       await this.#read(response.body);
-      if (!this.#failed) this.#setNote('Desktop disconnected');
-    } catch {
-      if (!this.#abort.signal.aborted && !this.#failed) {
-        this.#failed = true;
-        this.#setNote('Desktop unavailable');
-      }
+      this.#finish('Desktop disconnected');
+    } catch (error) {
+      this.#finish(error instanceof Error ? error.message : 'Desktop unavailable');
     } finally {
-      this.#spec = null;
-      this.#onSpec?.(null);
       this.#resolveEnded();
     }
   }
 
-  /** Read the turn's SSE body until the door ends it. */
   async #read(body: ReadableStream<Uint8Array>): Promise<void> {
     const reader = body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) return;
-      buffer += decoder.decode(value, { stream: true }).replaceAll('\r\n', '\n');
-      for (let split = buffer.indexOf('\n\n'); split >= 0; split = buffer.indexOf('\n\n')) {
-        const block = buffer.slice(0, split);
-        buffer = buffer.slice(split + 2);
-        this.#event(block);
+    try {
+      while (!this.#abort.signal.aborted) {
+        const { value, done } = await reader.read();
+        if (done) return;
+        buffer = (buffer + decoder.decode(value, { stream: true })).replaceAll('\r\n', '\n');
+        let split: number;
+        while ((split = buffer.indexOf('\n\n')) >= 0) {
+          if (split > MAX_EVENT) throw new Error('Desktop record too large');
+          await this.#event(buffer.slice(0, split));
+          if (this.#abort.signal.aborted) return;
+          buffer = buffer.slice(split + 2);
+        }
+        if (buffer.length > MAX_EVENT) throw new Error('Desktop record too large');
       }
+    } finally {
+      reader.releaseLock();
     }
   }
 
-  #event(block: string): void {
+  async #event(block: string): Promise<void> {
     let kind = 'message';
     const data: string[] = [];
     for (const line of block.split('\n')) {
@@ -111,51 +124,97 @@ export class DesktopLink {
       if (field === 'event') kind = value;
       else if (field === 'data') data.push(value);
     }
-    if (!data.length) return;
+    if (kind !== 'message' || !data.length) return;
     const text = data.join('\n');
-    if (kind !== 'message') return;
-    if (text === '[DONE]') return;
-    let chunk: unknown;
-    try { chunk = JSON.parse(text); } catch { return; }
-    if (!chunk || typeof chunk !== 'object') return;
-    const { type } = chunk as { type?: unknown };
-    if (type === 'error') {
-      const errorText = 'errorText' in chunk && typeof chunk.errorText === 'string'
-        ? chunk.errorText : 'Desktop unavailable';
-      this.#failed = true;
-      this.#setNote(errorText);
+    if (text === '[DONE]') { this.#finish('Desktop disconnected'); return; }
+    const chunk: unknown = JSON.parse(text);
+    if (!chunk || typeof chunk !== 'object' || !('type' in chunk)) return;
+    if (chunk.type === 'error') {
+      this.#finish('errorText' in chunk && typeof chunk.errorText === 'string'
+        ? chunk.errorText : 'Desktop unavailable');
       return;
     }
-    if (type !== 'data-xfce' || !('data' in chunk)) return;
-    const data_ = chunk.data;
-    if (!data_ || typeof data_ !== 'object' || !('tab' in data_) || typeof data_.tab !== 'string') return;
-    this.#tab(data_.tab);
+    if (chunk.type !== 'data-xfce') return;
+    const part = 'data' in chunk && chunk.data;
+    if (!part || typeof part !== 'object' || !('tab' in part) || typeof part.tab !== 'string') {
+      throw new Error('Invalid desktop record');
+    }
+    await this.#tab(decode64(part.tab));
   }
 
-  #tab(base64: string): void {
-    let record: DisplayRecord;
-    try {
-      record = this.#wire.decode(decode64(base64));
-    } catch {
-      this.#setNote('Desktop record rejected');
-      return;
+  async #tab(bytes: Uint8Array): Promise<void> {
+    const record = this.#wire.decode(bytes);
+    this.#epoch = record.epoch;
+    switch (record.type) {
+      case 'ping':
+        this.#send(0, { type: 'pong', challenge: record.challenge });
+        return;
+      case 'state':
+        if (record.state === 'ready') {
+          this.#setNote(this.#screen ? 'Waiting for the live XFCE screen…' : stateLabel.ready);
+        } else if (record.state === 'starting' || record.state === 'viewOnly') {
+          this.#setNote(stateLabel[record.state]);
+        } else if (record.state === 'interrupted') {
+          this.#clear();
+          this.#setNote(stateLabel.interrupted);
+        } else {
+          this.#finish(stateLabel[record.state]);
+        }
+        return;
+      case 'patch':
+        this.#spec = applyDesktopPatches(this.#spec, record.patches);
+        this.#onSpec?.(this.#spec);
+        return;
+      case 'focus': return;
     }
-    if (record.type === 'ping') {
-      this.#send(this.#wire.encode(record.epoch, { type: 'pong', challenge: record.challenge }));
-      return;
+    const screen = this.#screen;
+    if (!screen) throw new Error('Unexpected desktop pixels');
+    switch (record.type) {
+      case 'begin':
+        if (record.full) {
+          this.#pendingFrame = 0;
+          this.#setNote('Receiving the live XFCE screen…');
+        }
+        screen.begin(record);
+        break;
+      case 'tile':
+        await screen.tile(record);
+        if (this.#abort.signal.aborted) return;
+        break;
+      case 'cursor':
+        screen.cursor(record);
+        if (this.#viewer) screen.paint(this.#viewer.canvas);
+        break;
+      case 'end':
+        screen.end();
+        this.#pendingFrame = record.frame;
+        break;
     }
-    if (record.type === 'state') {
-      this.#setNote(stateLabel[record.state] ?? record.state);
-      if (!WORKING[record.state]) {
-        this.#failed = true;
-        this.#spec = null;
-        this.#onSpec?.(null);
-      }
-      return;
+    this.#consumed += BigInt(bytes.byteLength);
+    if (record.type === 'end' || this.#consumed - this.#credited >= CREDIT_INTERVAL) {
+      this.#credit();
+    } else if (this.#creditTimer === undefined) {
+      // A smaller sealed carrier window can fill before the normal threshold.
+      this.#creditTimer = setTimeout(() => this.#credit(), 50);
     }
-    if (record.type !== 'patch') return;
-    this.#spec = applyDesktopPatches(this.#spec, record.patches);
-    this.#onSpec?.(this.#spec);
+    if (record.type === 'end') this.#present();
+  }
+
+  #credit(): void {
+    clearTimeout(this.#creditTimer);
+    this.#creditTimer = undefined;
+    if (this.#abort.signal.aborted || this.#credited === this.#consumed) return;
+    this.#send(0, { type: 'credit', bytes: this.#consumed });
+    this.#credited = this.#consumed;
+  }
+
+  #present(): void {
+    if (!this.#viewer || !this.#screen?.paint(this.#viewer.canvas)) return;
+    this.#viewer.shown(true);
+    if (this.#pendingFrame) {
+      this.#send(this.#epoch, { type: 'presented', frame: this.#pendingFrame });
+      this.#pendingFrame = 0;
+    }
   }
 
   #setNote(note: string): void {
@@ -163,40 +222,80 @@ export class DesktopLink {
     this.#notify?.(note);
   }
 
-  /** Show the current note on attach. Detach on rerender; the turn stays open. */
   attachSpec(onSpec: (spec: Spec | null) => void, notify: (note: string) => void): () => void {
     this.#onSpec = onSpec;
     this.#notify = notify;
     notify(this.#note);
-    if (this.#spec) onSpec(this.#spec);
+    onSpec(this.#spec);
     return () => {
       if (this.#onSpec === onSpec) this.#onSpec = undefined;
       if (this.#notify === notify) this.#notify = undefined;
     };
   }
 
-  /** Dispatch a structured xfceCatalog action back to the live attachment. */
+  attachScreen(canvas: HTMLCanvasElement, shown: (visible: boolean) => void): () => void {
+    this.#viewer = { canvas, shown };
+    try { this.#present(); } catch { this.#finish('Could not present the live XFCE screen'); }
+    return () => {
+      canvas.width = 0;
+      if (this.#viewer?.canvas === canvas) this.#viewer = undefined;
+    };
+  }
+
   sendAction(action: string, params: Record<string, unknown> = {}): void {
-    if (this.#failed || this.#abort.signal.aborted) return;
-    this.#send(this.#wire.encode(0, { type: 'action', action, params }));
+    if (!this.#abort.signal.aborted) this.#send(this.#epoch, { type: 'action', action, params });
   }
 
-  #send(tab: Uint8Array): void {
-    void fetch('/api/chat', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ id: this.#turn, action: encode64(tab) }),
-      keepalive: true
-    }).catch(() => {});
+  #send(epoch: number, record: TabRecord): void {
+    if (this.#returns.length >= MAX_RETURNS) { this.#finish('Desktop connection could not keep up'); return; }
+    try {
+      this.#returns.push(this.#wire.encode(epoch, record));
+      if (!this.#sending) void this.#flush();
+    } catch { this.#finish('Desktop response rejected'); }
   }
 
-  /** Explicit Disconnect. Dropping the body releases the attachment. */
-  close(): void {
-    if (!this.#abort.signal.aborted && !this.#failed) {
-      try { this.#send(this.#wire.encode(0, { type: 'disconnect' })); } catch { /* already closed */ }
+  async #flush(): Promise<void> {
+    this.#sending = true;
+    try {
+      while (this.#returns.length && !this.#abort.signal.aborted) {
+        const tab = this.#returns.shift()!;
+        const response = await fetch('/api/chat', {
+          method: 'POST', credentials: 'omit', headers: { 'content-type': 'application/json' },
+          signal: AbortSignal.any([this.#abort.signal, AbortSignal.timeout(15000)]),
+          body: JSON.stringify({ id: this.#turn, action: encode64(tab) })
+        });
+        if (!response.ok) throw new Error(`Desktop response refused (${response.status})`);
+        await response.body?.cancel();
+      }
+    } catch (error) {
+      this.#finish(error instanceof Error ? error.message : 'Desktop connection failed');
+    } finally { this.#sending = false; }
+  }
+
+  #clearPixels(): void {
+    this.#pendingFrame = 0;
+    this.#screen?.clear();
+    if (this.#viewer) {
+      this.#viewer.canvas.width = 0;
+      this.#viewer.shown(false);
     }
-    this.#abort.abort();
+  }
+
+  #clear(): void {
+    this.#clearPixels();
     this.#spec = null;
     this.#onSpec?.(null);
   }
+
+  #finish(note: string): void {
+    if (this.#abort.signal.aborted) return;
+    this.#abort.abort();
+    clearTimeout(this.#creditTimer);
+    this.#returns.length = 0;
+    this.#clear();
+    this.#setNote(note);
+  }
+
+  /** Dropping the admitted turn releases the attachment, including pending actions. */
+  close(): void { this.#finish('Desktop disconnected'); }
 }

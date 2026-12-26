@@ -188,6 +188,8 @@ export class Session {
   private desktopBox = writable<DesktopView | undefined>(undefined);
   /** Committed desktop mode and phase. Only the private browser_desktop subscription writes this. */
   readonly desktop = readonly(this.desktopBox);
+  private desktopIssueBox = writable('');
+  readonly desktopIssue = readonly(this.desktopIssueBox);
   private desktopUnavailableBox = writable(false);
   readonly desktopUnavailable = readonly(this.desktopUnavailableBox);
   private desktopConfigureBox = writable<boolean | undefined>(undefined);
@@ -391,6 +393,10 @@ export class Session {
           const parsed = parseDesktopView(frame.value);
           if (parsed) {
             this.desktopBox.set(parsed);
+            if (parsed.mode === 'off') {
+              this.desktopIssueBox.set('');
+              get(this.desktopLinkBox)?.close();
+            }
             this.desktopUnavailableBox.set(false);
           }
         }
@@ -457,9 +463,10 @@ export class Session {
         if (get(this.desktopBox)?.mode === 'off') return;
         this.desktopUnavailableBox.set(false);
         const frames = this.desktopFrames;
-        const link = DesktopLink.connect();
+        const link = DesktopLink.connect({ screen: true });
         this.desktopLinkBox.set(link);
         await link.ended;
+        if (!this.manualClose && get(this.desktopBox)?.mode !== 'off') this.desktopIssueBox.set(link.note);
         this.desktopLinkBox.set(null);
         if (this.manualClose) return;
         // A rendered frame proves the carrier works; only silent attempts count.
@@ -481,6 +488,7 @@ export class Session {
   /** Ends the view. The chatbot rerender path does not call this. */
   closeDesktop(): void {
     this.manualClose = true;
+    this.desktopIssueBox.set('');
     this.retryPending = false;
     get(this.desktopLinkBox)?.close();
     this.desktopLinkBox.set(null);
@@ -489,6 +497,7 @@ export class Session {
   /** A frame arrived: the carrier works, so the backoff starts over. */
   noteDesktopFrame(): void {
     this.desktopFrames += 1;
+    this.desktopIssueBox.set('');
   }
 
   private acquireCallSlot(): Promise<void> {

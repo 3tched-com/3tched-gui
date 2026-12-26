@@ -112,14 +112,15 @@
   // The desktop is whatever the link carries. The sealed surface member only
   // declares it (and names the frame); it must not decide whether it shows.
   const desktopDeclared = $derived(session?.desktopSurface);
+  const desktopIssue = $derived(session?.desktopIssue);
   const sealsSurface = $derived(session?.sealsSurface);
   const livelogSurface = $derived(session?.livelogSurface);
   const routingSurface = $derived(session?.routingSurface);
   // The sealed surface shown in place of the canvas and gallery, if any.
   let surfaceView = $state<'seals' | 'livelog' | 'routing' | null>(null);
   let ownedLink = $state<DesktopLink | null>(null);
-  const background = createStateStore({ view: 'Generated UI' });
-  let preferDesktop = $state(false);
+  const background = createStateStore({ view: 'Desktop' });
+  let preferDesktop = $state(true);
   const stopBackground = background.subscribe(() => {
     preferDesktop = background.get('/view') === 'Desktop';
   });
@@ -153,7 +154,6 @@
       spec = turn.next;
       if (turn.messageId !== displayedMessage) {
         displayedMessage = turn.messageId;
-        background.set('/view', 'Generated UI');
         toolsOpen = false;
       }
     });
@@ -229,7 +229,7 @@
   const nav = $derived(skeleton.slots.find((s): s is Row => s.kind === 'row'));
   const views = $derived(splitSpec(spec, nav ? [nav.id] : []));
   const hasCanvas = $derived(!!views.canvas && !!components?.length);
-  const showingCanvas = $derived(hasCanvas && (!ownedLink || !preferDesktop));
+  const showingCanvas = $derived(hasCanvas && (!(ownedLink || $desktopIssue) || !preferDesktop));
   const backgroundSelect = $derived(components?.find(component => component.name === 'Select'));
   const backgroundRegistry = $derived(backgroundSelect
     ? defineRegistry(catalogFromSealed([backgroundSelect]), { components: { Select: comicComponents.Select } as never }).registry
@@ -280,7 +280,7 @@
     {/if}
   </div>
   <main class="canvas" aria-label="Canvas">
-    {#if ownedLink}
+    {#if ownedLink || $desktopIssue}
       {#key ownedLink}
         <div class="background-frame" hidden={showingCanvas} data-declared={$desktopDeclared ? 'yes' : 'no'}>
           <JsonUIProvider>
@@ -304,7 +304,7 @@
     {/if}
     <div class="column" id="workspace-tools" hidden={!!session && !toolsOpen}>
       {#if !session || toolsVisited}
-        {#if ownedLink && hasCanvas && backgroundRegistry}
+        {#if (ownedLink || $desktopIssue) && hasCanvas && backgroundRegistry}
           <JsonUIProvider store={background}>
             <Renderer registry={backgroundRegistry} spec={backgroundControl} />
           </JsonUIProvider>
