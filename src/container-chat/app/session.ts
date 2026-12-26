@@ -83,6 +83,11 @@ function inner(r: Receipt): Record<string, unknown> {
 // Span a guest restart, but don't hammer a broken publication indefinitely.
 const MAX_RECONNECTS = 10;
 
+const desktopHoldReason = {
+  off: '', stopping: 'Desktop stopping', ended: 'Desktop session ended',
+  removed: 'Desktop access ended', denied: 'Desktop access denied', disconnected: 'Desktop state disconnected'
+} as const;
+
 function waitForReconnect(attempt: number, signal?: AbortSignal): Promise<void> {
   const delay = Math.min(250 * 2 ** (attempt - 1), 10_000);
   const { promise, resolve } = Promise.withResolvers<void>();
@@ -207,7 +212,9 @@ export class Session {
   readonly routingSurface = readonly(this.routingSurfaceBox);
   private desktopLinkBox = writable<DesktopLink | null>(null);
   private manualClose = false;
-  private retryPending = false;
+  private desktopVisible = false;
+  private desktopBlock?: keyof typeof desktopHoldReason;
+  private retryDelay?: AbortController;
   private opening = false;
   private desktopFrames = 0;
   /** The Open action's socket. Rerendering the chatbot does not clear it. */
@@ -312,14 +319,7 @@ export class Session {
     const controller = new AbortController();
     this.desktopUnavailableBox.set(false);
     this.desktopConfigureBox.set(undefined);
-    // Re-checked on every state, declaration and link change, not consumed once:
-    // an absent state still opens, and a link that ended reopens with backoff.
-    // `openDesktop` is a no-op while one is held, so this cannot loop.
-    const unsubscribe = derived([this.desktop, this.desktopSurface, this.desktopLink],
-      ([view, , link]) => !link && view?.mode !== 'off'
-    ).subscribe(ready => {
-      if (ready && !this.manualClose && !this.retryPending) this.resumeDesktop();
-    });
+    this.resumeDesktop();
     void this.followDesktop(controller.signal);
     const initialize = writable(false);
     const stopInitialization = derived([initialize, this.desktop], ([allowed, view]) =>
@@ -331,10 +331,9 @@ export class Session {
     });
     void this.hydrateDesktop(controller.signal).then(allowed => initialize.set(allowed));
     return () => {
-      unsubscribe();
       stopInitialization();
       controller.abort();
-      this.closeDesktop();
+      this.setDesktopVisible(false);
     };
   }
 
@@ -387,28 +386,42 @@ export class Session {
           if (frame.kind === 'heartbeat' || frame.plugin_id !== 'browser_desktop') continue;
           retries = 0;
           if (frame.tombstone) {
+            this.holdDesktop('removed');
             this.desktopBox.set(undefined);
             continue;
           }
           const parsed = parseDesktopView(frame.value);
           if (parsed) {
+            const previous = get(this.desktopBox);
             this.desktopBox.set(parsed);
-            if (parsed.mode === 'off') {
-              this.desktopIssueBox.set('');
-              get(this.desktopLinkBox)?.close();
+            if (parsed.mode === 'off' || parsed.phase === 'stopping' || parsed.phase === 'stop_pending') {
+              this.holdDesktop(parsed.mode === 'off' ? 'off' : 'stopping');
+            } else if ((parsed.phase === 'running' || parsed.phase === 'inactive') &&
+                (this.desktopBlock === 'ended' || (this.desktopVisible && get(this.desktopLinkBox) &&
+                  (previous?.phase === 'attached' || (previous?.phase === 'running' && parsed.phase === 'inactive'))))) {
+              // Running without a viewer or a stopped workspace ends an active attachment.
+              this.holdDesktop('ended');
+            } else {
+              const wasBlocked = !!this.desktopBlock;
+              this.desktopBlock = undefined;
+              if (wasBlocked) this.resumeDesktop();
             }
             this.desktopUnavailableBox.set(false);
           }
         }
-        // A clean stream end (door restart, generation rotation) is a
-        // transient disconnect, not a verdict: reconnect with backoff and
-        // keep the last committed state visible meanwhile.
         if (signal.aborted) return;
+        if (get(this.desktopBox)) this.holdDesktop('disconnected');
         if (retries >= MAX_RECONNECTS) break;
         retries += 1;
         await waitForReconnect(retries, signal);
       } catch (error) {
         if (signal.aborted) return;
+        const status = subscriptionCode(error);
+        if (status === 'PERMISSION_DENIED' || status === 'UNAUTHENTICATED') {
+          this.holdDesktop('denied');
+        } else if (get(this.desktopBox)) {
+          this.holdDesktop('disconnected');
+        }
         if (!isRetryable(error) || retries >= MAX_RECONNECTS) break;
         retries += 1;
         await waitForReconnect(retries, signal);
@@ -436,22 +449,37 @@ export class Session {
     return { state, confirmation };
   }
 
-  /**
-   * One connection, whenever none is held. The committed view and phase are
-   * advisory only: an absent or unreadable state reads as on demand, so the
-   * desktop loads without a settings record. Only a committed `off` declines.
-   */
-  /** The Settings Open action: an explicit open overrides an earlier Disconnect. */
+  private holdDesktop(reason: keyof typeof desktopHoldReason): void {
+    this.desktopBlock = reason;
+    this.desktopIssueBox.set(desktopHoldReason[reason]);
+    this.retryDelay?.abort();
+    get(this.desktopLinkBox)?.close();
+  }
+
+  /** Only the selected, visible background holds a desktop attachment. */
+  setDesktopVisible(visible: boolean): void {
+    if (this.desktopVisible === visible) return;
+    this.desktopVisible = visible;
+    if (visible) this.resumeDesktop();
+    else {
+      this.retryDelay?.abort();
+      get(this.desktopLinkBox)?.close();
+    }
+  }
+
+  /** The Settings Open action also permits a fresh on-demand start after a session ended. */
   openDesktop(): void {
     this.manualClose = false;
+    if (this.desktopBlock === 'ended') this.desktopBlock = undefined;
     this.resumeDesktop();
   }
 
-  /** Open whenever nothing is held. Idempotent: the derived store may call it often. */
-  resumeDesktop(): void {
-    if (this.opening || this.manualClose || get(this.desktopLinkBox)) return;
-    if (get(this.desktopBox)?.mode === 'off') return;
-    void this.openDesktopLoop();
+  private get canOpenDesktop(): boolean {
+    return this.desktopVisible && !this.manualClose && !this.desktopBlock && get(this.desktopBox)?.mode !== 'off';
+  }
+
+  private resumeDesktop(): void {
+    if (this.canOpenDesktop && !this.opening && !get(this.desktopLinkBox)) void this.openDesktopLoop();
   }
 
   /** One attempt at a time, backoff between silent attempts, bounded in total. */
@@ -459,37 +487,33 @@ export class Session {
     this.opening = true;
     try {
       let silent = 0;
-      while (!this.manualClose) {
-        if (get(this.desktopBox)?.mode === 'off') return;
+      while (this.canOpenDesktop) {
         this.desktopUnavailableBox.set(false);
         const frames = this.desktopFrames;
         const link = DesktopLink.connect({ screen: true });
         this.desktopLinkBox.set(link);
         await link.ended;
-        if (!this.manualClose && get(this.desktopBox)?.mode !== 'off') this.desktopIssueBox.set(link.note);
         this.desktopLinkBox.set(null);
-        if (this.manualClose) return;
+        if (!this.canOpenDesktop) return;
+        this.desktopIssueBox.set(link.note);
         // A rendered frame proves the carrier works; only silent attempts count.
         silent = this.desktopFrames > frames ? 0 : silent + 1;
         if (silent > MAX_RECONNECTS) break;
-        this.retryPending = true;
-        try {
-          await waitForReconnect(Math.max(silent, 1));
-        } finally {
-          this.retryPending = false;
-        }
+        this.retryDelay = new AbortController();
+        await waitForReconnect(Math.max(silent, 1), this.retryDelay.signal);
+        this.retryDelay = undefined;
       }
     } finally {
       this.opening = false;
     }
-    if (!this.manualClose) this.desktopUnavailableBox.set(true);
+    if (this.canOpenDesktop) this.desktopUnavailableBox.set(true);
   }
 
   /** Ends the view. The chatbot rerender path does not call this. */
   closeDesktop(): void {
     this.manualClose = true;
     this.desktopIssueBox.set('');
-    this.retryPending = false;
+    this.retryDelay?.abort();
     get(this.desktopLinkBox)?.close();
     this.desktopLinkBox.set(null);
   }

@@ -26,8 +26,7 @@
     const detachSpec = link.attachSpec(next => { spec = next; }, next => { note = next; });
     const detachScreen = link.attachScreen(canvas, shown => {
       visible = shown;
-      if (shown) session?.noteDesktopFrame();
-    });
+    }, () => session?.noteDesktopFrame());
     return () => { detachSpec(); detachScreen(); };
   });
 </script>

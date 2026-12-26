@@ -229,6 +229,22 @@
   const nav = $derived(skeleton.slots.find((s): s is Row => s.kind === 'row'));
   const views = $derived(splitSpec(spec, nav ? [nav.id] : []));
   const hasCanvas = $derived(!!views.canvas && !!components?.length);
+  $effect(() => {
+    const s = session;
+    if (!s) return;
+    const desktopSelected = !hasCanvas || preferDesktop;
+    const update = () => s.setDesktopVisible(desktopSelected && !document.hidden);
+    const pause = () => s.setDesktopVisible(false);
+    update();
+    document.addEventListener('visibilitychange', update);
+    window.addEventListener('pagehide', pause);
+    window.addEventListener('pageshow', update);
+    return () => {
+      document.removeEventListener('visibilitychange', update);
+      window.removeEventListener('pagehide', pause);
+      window.removeEventListener('pageshow', update);
+    };
+  });
   const showingCanvas = $derived(hasCanvas && (!(ownedLink || $desktopIssue) || !preferDesktop));
   const backgroundSelect = $derived(components?.find(component => component.name === 'Select'));
   const backgroundRegistry = $derived(backgroundSelect
@@ -304,7 +320,7 @@
     {/if}
     <div class="column" id="workspace-tools" hidden={!!session && !toolsOpen}>
       {#if !session || toolsVisited}
-        {#if (ownedLink || $desktopIssue) && hasCanvas && backgroundRegistry}
+        {#if hasCanvas && backgroundRegistry}
           <JsonUIProvider store={background}>
             <Renderer registry={backgroundRegistry} spec={backgroundControl} />
           </JsonUIProvider>

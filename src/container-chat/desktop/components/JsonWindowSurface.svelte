@@ -37,10 +37,6 @@
     <div><dt>Geometry</dt><dd>{props.x}, {props.y} · {props.width}×{props.height}</dd></div>
     <div><dt>State</dt><dd>{props.minimized ? 'minimized' : props.focused ? 'focused' : 'background'}</dd></div>
   </dl>
-  <p class="surface-note">
-    Rendered with Svelte and json-render. This window has no bitmap body; applications that
-    need raw pixels use the embedded PixelViewport stream.
-  </p>
 </div>
 
 <style>
@@ -101,10 +97,5 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-family: monospace;
-  }
-  .surface-note {
-    margin: 0;
-    opacity: 0.68;
-    line-height: 1.4;
   }
 </style>

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte';
   import { Chat } from '@ai-sdk/svelte';
+  import { newTurnId } from './turn-id';
   import { buildSpecFromParts, getTextFromParts, type Spec } from '@json-render/svelte';
   import { doorChatTransport } from '../../chat/door-chat-http';
   import type { ChatMode } from '../../chat/chat-mode';
@@ -18,7 +19,7 @@
   let disposed = false;
   let sendError = $state('');
   const chat = new Chat({
-    id: crypto.randomUUID(),
+    id: newTurnId(),
     transport: doorChatTransport(() => {
       if (disposed || !turnMode || session.mode !== turnMode) throw new Error('Chat context changed before sending.');
       return { api: '/api/chat', mode: turnMode };
