@@ -171,7 +171,7 @@
     if (!s) return;
     feeds = toStateTree(s.feeds);
     const stopFeeds = s.onFeeds((state) => (feeds = toStateTree(state)));
-    const stopDesktop = s.watchDesktop();
+    const stopDesktop = s.watchDesktop(() => background.set('/view', 'Desktop'));
     const stopLink = s.desktopLink.subscribe(value => { ownedLink = value; });
     return () => {
       stopFeeds();

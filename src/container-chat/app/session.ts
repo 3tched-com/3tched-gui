@@ -213,6 +213,7 @@ export class Session {
   private desktopLinkBox = writable<DesktopLink | null>(null);
   private manualClose = false;
   private desktopVisible = false;
+  private selectDesktopBackground?: () => void;
   private desktopBlock?: keyof typeof desktopHoldReason;
   private retryDelay?: AbortController;
   private opening = false;
@@ -315,7 +316,8 @@ export class Session {
   }
 
   /** Subscribe to the mounted private desktop publication. Chat frames cannot update it. */
-  watchDesktop(): () => void {
+  watchDesktop(selectBackground?: () => void): () => void {
+    this.selectDesktopBackground = selectBackground;
     const controller = new AbortController();
     this.desktopUnavailableBox.set(false);
     this.desktopConfigureBox.set(undefined);
@@ -333,6 +335,7 @@ export class Session {
     return () => {
       stopInitialization();
       controller.abort();
+      this.selectDesktopBackground = undefined;
       this.setDesktopVisible(false);
     };
   }
@@ -417,7 +420,8 @@ export class Session {
       } catch (error) {
         if (signal.aborted) return;
         const status = subscriptionCode(error);
-        if (status === 'PERMISSION_DENIED' || status === 'UNAUTHENTICATED') {
+        // Initial settings-read permission is independent of the desktop turn's view grant.
+        if (status === 'UNAUTHENTICATED' || (status === 'PERMISSION_DENIED' && get(this.desktopBox))) {
           this.holdDesktop('denied');
         } else if (get(this.desktopBox)) {
           this.holdDesktop('disconnected');
@@ -470,6 +474,7 @@ export class Session {
   /** The Settings Open action also permits a fresh on-demand start after a session ended. */
   openDesktop(): void {
     this.manualClose = false;
+    this.selectDesktopBackground?.();
     if (this.desktopBlock === 'ended') this.desktopBlock = undefined;
     this.resumeDesktop();
   }
