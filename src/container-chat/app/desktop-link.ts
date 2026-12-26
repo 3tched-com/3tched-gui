@@ -1,5 +1,5 @@
 import type { Spec } from '@json-render/core';
-import { DESKTOP_PROTOCOL, DesktopWire, type DisplayRecord } from '../desktop/wire';
+import { DesktopWire, type DisplayRecord } from '../desktop/wire';
 import { applyDesktopPatches } from '../desktop/xfce-catalog';
 
 const stateLabel: Record<string, string> = {
@@ -17,8 +17,6 @@ const stateLabel: Record<string, string> = {
 };
 
 const WORKING: Record<string, true> = { starting: true, ready: true, viewOnly: true };
-/** One desktop turn may outlive the chat's default; six hours is the door's ceiling. */
-const TURN_SECONDS = 6 * 60 * 60;
 const CHUNK = 0x8000;
 
 function decode64(value: string): Uint8Array {
@@ -68,23 +66,13 @@ export class DesktopLink {
         headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
         cache: 'no-store',
         signal: this.#abort.signal,
-        body: JSON.stringify({
-          id: this.#turn,
-          desktop: true,
-          messages: [{
-            id: crypto.randomUUID(),
-            role: 'user',
-            parts: [{ type: 'text', text: 'Show my desktop.' }]
-          }],
-          mode: 'ui_render',
-          options: { semantic_search: false, keep_memory: false, max_seconds: TURN_SECONDS }
-        })
+        body: JSON.stringify({ id: this.#turn, desktop: true })
       });
       if (!response.ok || !response.body) throw new Error(`Desktop turn refused (${response.status})`);
       await this.#read(response.body);
-      this.#setNote('Desktop disconnected');
+      if (!this.#failed) this.#setNote('Desktop disconnected');
     } catch {
-      if (!this.#abort.signal.aborted) {
+      if (!this.#abort.signal.aborted && !this.#failed) {
         this.#failed = true;
         this.#setNote('Desktop unavailable');
       }
@@ -159,6 +147,7 @@ export class DesktopLink {
     if (record.type === 'state') {
       this.#setNote(stateLabel[record.state] ?? record.state);
       if (!WORKING[record.state]) {
+        this.#failed = true;
         this.#spec = null;
         this.#onSpec?.(null);
       }

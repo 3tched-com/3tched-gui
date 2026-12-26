@@ -86,7 +86,6 @@
   import { withComicComponents } from '../catalog/comic-components';
   import ChatDock, { type DockSize } from './ChatDock.svelte';
   import TopBar from './TopBar.svelte';
-  import ModelModePicker from './ModelModePicker.svelte';
   import { builtInSkeleton, splitSpec, type Slot } from './skeleton';
   import type { DesktopLink } from '../app/desktop-link';
   import type { Session } from '../app/session';
@@ -260,10 +259,16 @@
     chatSize = openChat || chat.open ? 'normal' : 'min';
   });
 </script>
-{#snippet pickerView()}<ModelModePicker {session} ondone={() => (pickerOpen = false)} />{/snippet}
+{#snippet desktopSettings()}
+  <JsonUIProvider>
+    <Renderer {registry} spec={{ root: 'desktop-settings', elements: {
+      'desktop-settings': { type: 'DesktopSettings', props: {} }
+    } }} />
+  </JsonUIProvider>
+{/snippet}
 <div class="page" style:--nav-h="{navSpec ? navHeight : 0}px" style:--top-h="{topHeight}px">
   <div class="header" bind:clientHeight={topHeight}>
-    <TopBar bind:open={pickerOpen} children={picker ? pickerView : undefined} />
+    <TopBar bind:open={pickerOpen} children={session ? desktopSettings : undefined} />
     <Canvas spec={navigationSpec} {components} label="Identity pages" compact />
     {#if session}
       <!-- Trusted shell, host catalog only: generated specs cannot reach it. -->
@@ -396,15 +401,7 @@
   {#if chat}
     <ChatDock bind:size={chatSize} title="Chat" bottom="{navSpec ? navHeight : 0}px" top="{topHeight}px">
       {#if session}
-        <ChatPanel {session} onview={showTurn} oncomplete={saveRendering}>
-          {#snippet desktopSettings()}
-            <JsonUIProvider>
-              <Renderer {registry} spec={{ root: 'desktop-settings', elements: {
-                'desktop-settings': { type: 'DesktopSettings', props: {} }
-              } }} />
-            </JsonUIProvider>
-          {/snippet}
-        </ChatPanel>
+        <ChatPanel {session} onview={showTurn} oncomplete={saveRendering} />
       {:else}
         <p class="placeholder">Not connected yet.</p>
       {/if}

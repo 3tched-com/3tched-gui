@@ -2,7 +2,6 @@
   import { untrack } from 'svelte';
   import { fallbackLayout, gridColumns, type ShellLayout } from './layout';
   import NavMenu from './NavMenu.svelte';
-  import ModelModePicker from './ModelModePicker.svelte';
   import Canvas from '../canvas/Canvas.svelte';
   import ChatPanel from '../app/ChatPanel.svelte';
   import AccountabilityView from '../accountability/AccountabilityView.svelte';
@@ -32,7 +31,6 @@
     <div class="toolbar">
       <span class="brand display">Subsidiary</span>
       <button type="button" onclick={() => toggle('nav')} aria-pressed={layout.nav}>Menu</button>
-      <button type="button" onclick={() => toggle('picker')} aria-pressed={layout.picker}>Settings</button>
       <button type="button" onclick={() => toggle('chat')} aria-pressed={layout.chat}>Chat</button>
       <button type="button" onclick={() => (tab = 'canvas')} aria-pressed={tab === 'canvas'}>Canvas</button>
       <button type="button" onclick={() => (tab = 'stand')} aria-pressed={tab === 'stand'}>On the stand</button>
@@ -46,7 +44,6 @@
   </main>
 
   <section class="chat" class:collapsed={!layout.chat} aria-label="Chat">
-    {#if layout.picker}<ModelModePicker {session} />{/if}
     {#if layout.chat}
       {#if session}
         <ChatPanel {session} {incoming} onview={(s) => (spec = s)} />

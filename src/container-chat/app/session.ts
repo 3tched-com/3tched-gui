@@ -149,6 +149,8 @@ export class Session {
   private surface = writable<PickerSurface | string>('Waiting for the sealed chat picker…');
   readonly picker = readonly(this.surface);
   private generation = 0;
+  private contextEpoch = writable(0);
+  readonly contextRevision = readonly(this.contextEpoch);
   private current = writable<Context | undefined>();
   readonly context = readonly(this.current);
   private contextRead?: Promise<Context>;
@@ -173,6 +175,7 @@ export class Session {
     this.pickerReads.clear();
     this.modelAccess = undefined;
     this.current.set(undefined);
+    this.contextEpoch.set(this.generation);
     this.surface.set(value);
     this.desktopSurfaceBox.set(null);
     this.sealsSurfaceBox.set(false);
@@ -827,10 +830,7 @@ export class Session {
     // the admitted mode; it must not wait on the settings surface having
     // confirmed a selection in this client session.
     if (context !== get(this.current) || this.contextUnknown) {
-      // This shape renders: an unconfirmed context still sends as render rather
-      // than refusing the turn, so no mode decision stands between the user and
-      // the desktop.
-      return 'ui_render';
+      throw new Error('Chat context changed before sending.');
     }
     return context.mode;
   }
