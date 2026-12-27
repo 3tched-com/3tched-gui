@@ -3,7 +3,8 @@
   import { defineCatalog } from '@json-render/core';
   import { defineRegistry, JsonUIProvider, Renderer, schema } from '@json-render/svelte';
   import { z } from 'zod';
-  import { admittedHome } from '../app/home';
+  import { admittedHome, turnDrawing } from '../app/home';
+  import { sameJson } from '../../chat/mounted-catalog-contract';
   import { workspaceFrame } from '../app/references';
   import ModelModePicker from './ModelModePicker.svelte';
   import GalleryControls from './GalleryControls.svelte';
@@ -243,7 +244,7 @@
   }));
   let restored = $state.raw<Spec>();
   let homeRead = $state('');
-  let designation = $state.raw<{ shown: Spec; drawing: Spec; hash: string; pin: string; gallery: Gallery }>();
+  let designation = $state.raw<{ shown: Spec; drawing: Spec; pin: string; gallery: Gallery }>();
   let latestDrawing: Spec | undefined;
   let choosing = $state(false);
   let choiceStatus = $state('');
@@ -286,7 +287,8 @@
       const current = await readHome(choice.gallery);
       if (choice.gallery !== galleryApi || choice.pin !== $canvasPin) return;
       if (!current || current.candidate_id !== saved.candidate_id || current.content_hash !== saved.content_hash ||
-          current.spec_hash !== choice.hash || saved.spec_hash !== choice.hash) throw new Error('Home readback differs.');
+          current.spec_hash !== saved.spec_hash || !sameJson(saved.spec, choice.drawing) ||
+          !sameJson(current.spec, choice.drawing)) throw new Error('Home readback differs.');
       const drawing = admittedHome(current, choice.pin, canPreview);
       readController?.abort();
       homeRead = '';
@@ -306,19 +308,28 @@
     latestDrawing = next;
     designation = undefined;
     if (!choosing) choiceStatus = choiceError = '';
+    // Keep the full turn on screen. Only a drawing may leave it, and only
+    // the bridge-confirmed drawing is eligible for explicit home selection.
+    const drawing = turnDrawing(next);
+    if (!drawing && (next.root.startsWith('tracked-') || Object.keys(next.elements).some(id => id.startsWith('tracked-')))) {
+      saveStatus = undefined;
+      return;
+    }
+    const candidate = drawing ?? next;
     saveStatus = { gallery, message: 'Saving private candidate…' };
     try {
-      if (!canPreview(next)) throw new Error('The reply used an unavailable component. Ask for a view using the current canvas catalog.');
-      const saved = await gallery.saveCandidate(next);
+      if (!canPreview(candidate)) throw new Error('The reply used an unavailable component. Ask for a view using the current canvas catalog.');
+      const saved = await gallery.saveCandidate(candidate);
       if (gallery === galleryApi && latestDrawing === next) {
         saveStatus = { gallery, message: `Saved “${saved.name}” to your private candidates.` };
         galleryRevision += 1;
-        if (pin && pin === $canvasPin) {
+        if (drawing && pin && pin === $canvasPin) {
           try {
-            const drawing = admittedHome(saved, pin, canPreview);
-            designation = { shown: next, drawing, hash: saved.spec_hash, pin, gallery };
+            const admitted = admittedHome(saved, pin, canPreview);
+            if (!sameJson(admitted, drawing)) throw new Error('Saved drawing differs.');
+            designation = { shown: next, drawing, pin, gallery };
           } catch {
-            choiceError = 'Only a static chat drawing can be used as Home.';
+            choiceError = 'Only an admitted read-only chat drawing can be used as Home.';
           }
         }
       }
@@ -453,7 +464,7 @@
         {#if components?.length}
           {#if restored}
             <svelte:boundary>
-              <Canvas spec={restored} {components} label="My home" navigation={workspace.navigation} compact />
+              <Canvas spec={restored} {components} {feeds} label="My home" navigation={workspace.navigation} compact />
               {#snippet failed()}<p role="alert">The saved home could not be displayed.</p>{/snippet}
             </svelte:boundary>
           {/if}

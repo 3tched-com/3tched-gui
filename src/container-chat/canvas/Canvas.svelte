@@ -6,7 +6,8 @@
   import { withComicComponents } from '../catalog/comic-components';
   import { comicComponents } from './registry';
   import { handlersFor, type SealedAction } from './actions';
-  import { setContext } from 'svelte';
+  import { createStateStore } from '@json-render/core';
+  import { setContext, untrack } from 'svelte';
   import { workspaceNavigation, type WorkspaceNavigation } from './registry/Link.svelte';
 
   let {
@@ -22,6 +23,14 @@
 
   setContext(workspaceNavigation, () => navigation);
 
+  // Object paths such as / and /a/b are literal keys under the plugin id.
+  // Updating initialState flattens those keys as unescaped JSON pointers.
+  // Replace the read-only branch intact, including removals and feed resets.
+  const store = createStateStore({ plugins: untrack(() => feeds) });
+  $effect(() => {
+    if (store.get('/plugins') !== feeds) store.set('/plugins', feeds);
+  });
+
   const all = $derived(components.length ? withComicComponents(components) : []);
   const sealedNames = $derived(new Set(all.map((c) => c.name)));
   const implemented = $derived(Object.fromEntries(Object.entries(comicComponents).filter(([n]) => sealedNames.has(n))));
@@ -32,7 +41,7 @@
 
 <div class="canvas-area" class:compact class:forma-chat={forma} role="region" aria-live="polite" aria-label={label}>
   {#if spec && registry}
-    <JsonUIProvider initialState={{ plugins: feeds }}>
+    <JsonUIProvider {store}>
       <Renderer {spec} {registry} />
     </JsonUIProvider>
   {/if}
