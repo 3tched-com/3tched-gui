@@ -159,7 +159,7 @@ export const dashboardElementSchemas = {
 
 export type DashboardElementSchemas = typeof dashboardElementSchemas;
 
-/** Prop types for the retained dashboard renderers. Those renderers are not in the chatbot catalog. */
+/** Prop types for the dashboard renderers registered in the chatbot catalog. */
 export const dashboardCatalog = defineCatalog(schema, {
   components: dashboardElementSchemas,
   actions: {},

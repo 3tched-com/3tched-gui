@@ -5,26 +5,29 @@ import { z } from "zod";
 import { schema } from "@json-render/svelte/schema";
 import type { NotebookDetail } from "../../chat/chat-mode";
 import { chatCatalog } from "../catalog/chat-catalog";
-import { dashboardElementSchemas } from "../catalog/dashboard-elements";
+import { uiElementSchemas } from "../catalog/ui-elements";
 import type { DoorClient } from "../../grpc/door";
 
-/** Generated canvases allow presentation and local UI state, never chat/runtime controls or action bindings. */
+const chatControls = new Set([
+  "toolApproval",
+  "interfaceGeneration",
+  "workbenchNavigation",
+  "tchedRouterPicker",
+  "chatModeSelector",
+  "antigravityChatContainer",
+  "generatedRegion",
+  "routeView",
+  "chatMessage",
+  "chatThread",
+  "autoTile",
+  "autoTileItem",
+]);
+
+/** Generated canvases use every JSON-declared catalog element plus the menu chrome. Chat runtime controls stay off this surface. */
 export const canvasCatalog = defineCatalog(schema, {
-  components: {
-    catalogComponent: chatCatalog.data.components.catalogComponent,
-    notebookHeader: chatCatalog.data.components.notebookHeader,
-    notebookSourceList: chatCatalog.data.components.notebookSourceList,
-    container: chatCatalog.data.components.container,
-    pageHeader: chatCatalog.data.components.pageHeader,
-    heading: chatCatalog.data.components.heading,
-    text: chatCatalog.data.components.text,
-    badge: chatCatalog.data.components.badge,
-    row: chatCatalog.data.components.row,
-    stat: chatCatalog.data.components.stat,
-    menuBar: chatCatalog.data.components.menuBar,
-    menuSection: chatCatalog.data.components.menuSection,
-    menuItem: chatCatalog.data.components.menuItem,
-  },
+  components: Object.fromEntries(
+    Object.entries(chatCatalog.data.components).filter(([name]) => !chatControls.has(name)),
+  ),
   actions: {},
 });
 
@@ -33,14 +36,29 @@ const MAX_ELEMENTS = 256;
 const MAX_DEPTH = 20;
 const keysAre = (value: object, allowed: string[]) => Object.keys(value).every(key => allowed.includes(key));
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
+const ELEMENT_KEYS = ["type", "props", "children", "repeat", "visible", "on", "slots", "watch"];
+const SPEC_KEYS = ["root", "elements", "state"];
+
+function propShape(schemaValue: { shape?: Record<string, unknown>; _def?: { schema?: unknown; innerType?: unknown } }): Record<string, unknown> | undefined {
+  let current: unknown = schemaValue;
+  for (let depth = 0; depth < 6 && current && typeof current === "object"; depth++) {
+    const candidate = current as { shape?: Record<string, unknown>; _def?: { schema?: unknown; innerType?: unknown }; unwrap?: () => unknown };
+    if (candidate.shape) return candidate.shape;
+    current = candidate._def?.schema ?? candidate._def?.innerType ?? candidate.unwrap?.();
+  }
+  return undefined;
+}
+
+function isExpression(value: unknown): boolean {
+  return object(value) && Object.keys(value).some(key => key.startsWith("$"));
+}
+
 /**
- * Retained reference vocabulary: dashboard elements have renderers in the
- * chat registry ("renderers for specs already saved") but are deliberately
- * not offered to generated canvases. Authored reference specs using them
- * must reach the renderer intact, not as registered-component stubs.
+ * Saved UI-primitive specs remain renderable. JSON-declared dashboard and
+ * recovered CMS types are part of canvasCatalog and the chatbot registry.
  */
 const retainedCatalog = defineCatalog(schema, {
-  components: { ...canvasCatalog.data.components, ...dashboardElementSchemas },
+  components: { ...canvasCatalog.data.components, ...uiElementSchemas },
   actions: {},
 });
 
@@ -50,26 +68,29 @@ export function validateRetainedSpec(value: unknown): Spec {
 }
 
 /** Validate both the catalog's prop contracts and the flat graph before the renderer sees it. */
-export function validateCanvasSpec(value: unknown, catalog: typeof canvasCatalog = canvasCatalog): Spec {
-  if (!object(value) || !keysAre(value, ["root", "elements"]) || typeof value.root !== "string" || !object(value.elements)) {
+export function validateCanvasSpec(value: unknown, catalog: { data: { components: Record<string, { props: z.ZodType }> } } = canvasCatalog): Spec {
+  if (!object(value) || !keysAre(value, SPEC_KEYS) || typeof value.root !== "string" || !object(value.elements)) {
     throw new Error("Canvas must contain only root and elements.");
   }
+  if (value.state !== undefined && !object(value.state)) throw new Error("Canvas state must be an object.");
   const elements = value.elements;
   const ids = Object.keys(elements);
   if (!ids.length || ids.length > MAX_ELEMENTS || JSON.stringify(value).length > MAX_BYTES) throw new Error("Canvas exceeds its size limit.");
   for (const id of ids) {
     if (!/^[a-zA-Z0-9_-]{1,80}$/.test(id)) throw new Error("Invalid Canvas element ID.");
     const element = elements[id];
-    if (!object(element) || !keysAre(element, ["type", "props", "children"]) || typeof element.type !== "string" || !object(element.props)) {
+    if (!object(element) || !keysAre(element, ELEMENT_KEYS) || typeof element.type !== "string" || !object(element.props)) {
       throw new Error("Canvas elements must be static presentation elements.");
     }
     if (!Object.hasOwn(catalog.data.components, element.type)) throw new Error(`Invalid Canvas component: ${element.type}`);
     const declaration = catalog.data.components[element.type as keyof typeof catalog.data.components];
-    if (!declaration || !declaration.props.safeParse(element.props).success) throw new Error(`Invalid Canvas component: ${element.type}`);
+    const bound = Object.values(element.props).some(isExpression);
+    if (!declaration || (!bound && !declaration.props.safeParse(element.props).success)) throw new Error(`Invalid Canvas component: ${element.type}`);
     if (element.children !== undefined && (!Array.isArray(element.children) || element.children.some(child => typeof child !== "string"))) {
       throw new Error("Canvas children must be element IDs.");
     }
-    if (Object.keys(element.props).some(key => !Object.hasOwn(declaration.props.shape, key))) throw new Error("Canvas contains undeclared props.");
+    const shape = declaration ? propShape(declaration.props) : undefined;
+    if (shape && Object.keys(element.props).some(key => !Object.hasOwn(shape, key))) throw new Error("Canvas contains undeclared props.");
   }
   const seen = new Set<string>();
   function visit(id: string, depth: number) {

@@ -2,21 +2,131 @@ import { dashboardElementSchemas } from "./dashboard-elements";
 import { defineCatalog } from "@json-render/core";
 import { schema } from "@json-render/svelte/schema";
 import { z } from "zod";
+import applicationProfile from "../../../references/application-profile.json";
+
+const tone = z.enum(["default", "ok", "warn", "danger"]);
+
+function applicationDeclaration(name: "applicationOverlay" | "applicationInput" | "applicationButton" | "applicationSelect") {
+  const component = applicationProfile.components.find(entry => entry.name === name);
+  if (!component) throw new Error(`Application profile lacks ${name}.`);
+  return {
+    props: z.fromJSONSchema(component.props_schema as Record<string, unknown>),
+    slots: component.slots,
+    events: component.events,
+    description: component.description,
+  };
+}
 
 /**
- * Runtime-safe subset for the standalone workbench.
- *
- * `appCatalog` is the complete copied future contract. It deliberately has no
- * matching registry here because many entries require the dashboard backend.
- * This catalog is the chatbot and the shell around it. The prebuilt UI and
- * dashboard libraries are not part of it. A page adds a component by defining
- * it or by promoting one from the UI renderer.
+ * Active chatbot catalog. Every JSON-declared reference element the chatbot
+ * may render is declared here and implemented in chat-registry.ts.
+ * `appCatalog` remains the broader copied contract.
  */
 export const chatCatalog = defineCatalog(schema, {
   components: {
-    catalogComponent: dashboardElementSchemas.catalogComponent,
-    notebookHeader: dashboardElementSchemas.notebookHeader,
-    notebookSourceList: dashboardElementSchemas.notebookSourceList,
+    ...dashboardElementSchemas,
+    applicationOverlay: applicationDeclaration("applicationOverlay"),
+    applicationInput: applicationDeclaration("applicationInput"),
+    applicationButton: applicationDeclaration("applicationButton"),
+    applicationSelect: applicationDeclaration("applicationSelect"),
+    statusBanner: {
+      props: z.object({
+        message: z.string().nullable().optional(),
+        title: z.string().nullable().optional(),
+        tone: tone.nullable().optional(),
+      }),
+      slots: [],
+      description: "Inline banner for backend errors or notices.",
+    },
+    grid: {
+      props: z.object({
+        cols: z.number().nullable().optional(),
+        gap: z.number().nullable().optional(),
+        className: z.string().nullable().optional(),
+      }),
+      slots: ["default"],
+      description: "Fixed-column CSS grid.",
+    },
+    cardEl: {
+      props: z.object({
+        title: z.string().nullable().optional(),
+        subtitle: z.string().nullable().optional(),
+        className: z.string().nullable().optional(),
+      }),
+      slots: ["default"],
+      description: "Titled surface card.",
+    },
+    card: {
+      props: z.object({
+        title: z.string().nullable().optional(),
+        subtitle: z.string().nullable().optional(),
+        tone: tone.nullable().optional(),
+        className: z.string().nullable().optional(),
+      }),
+      slots: ["default"],
+      description: "Bordered group used by generated JSON/schema trees.",
+    },
+    statCard: {
+      props: z.object({
+        label: z.string(),
+        value: z.union([z.string(), z.number()]),
+        sub: z.string().nullable().optional(),
+        variant: tone.nullable().optional(),
+        tone: tone.nullable().optional(),
+      }),
+      slots: [],
+      description: "Single headline metric.",
+    },
+    kv: {
+      props: z.object({
+        label: z.string(),
+        value: z.unknown(),
+        kind: z.string().nullable().optional(),
+      }),
+      slots: [],
+      description: "Monospace label/value row, colour-coded by kind.",
+    },
+    notesPanel: {
+      props: z.object({
+        title: z.string().nullable().optional(),
+        subtitle: z.string().nullable().optional(),
+        notes: z.array(z.object({ title: z.string(), desc: z.string() })),
+      }),
+      slots: [],
+      description: "Card listing static title/description note pairs.",
+    },
+    splitPane: {
+      props: z.object({
+        direction: z.enum(["vertical", "horizontal"]).nullable().optional(),
+        className: z.string().nullable().optional(),
+      }),
+      slots: ["default", "start", "end"],
+      description: "Equal split of two panes, stacked or side-by-side.",
+    },
+    streamObject: {
+      props: z.object({
+        pluginId: z.string(),
+        member: z.string().nullable().optional(),
+        className: z.string().nullable().optional(),
+      }),
+      slots: [],
+      events: ["press", "select"] as const,
+      description: "Generic live StateSync object. pluginId selects /plugins/<id>. Optional member shows one field.",
+    },
+    catalogIndex: {
+      props: z.object({
+        className: z.string().nullable().optional(),
+      }),
+      slots: [],
+      description: "Index of every catalog-registered stream object.",
+    },
+    schemaRenderer: {
+      props: z.object({
+        className: z.string().nullable().optional(),
+      }),
+      slots: [],
+      description: "Live schema_renderer plugin schema and committed state.",
+    },
     toolApproval: {
       props: z.object({}),
       slots: [],
