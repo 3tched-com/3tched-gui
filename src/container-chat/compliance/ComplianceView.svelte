@@ -3,7 +3,12 @@
   import Canvas from '../canvas/Canvas.svelte';
   import type { SealedComponent } from '../catalog/sealed-catalog';
 
-  let { components = [] }: { components?: SealedComponent[] } = $props();
+  import { comicCatalogComponents } from '../catalog/comic-components';
+
+  let { components, error }: { components?: SealedComponent[]; error?: string } = $props();
+  const navigation: Spec = { root: 'navigation', elements: {
+    navigation: { type: 'ContainerNavigation', props: { current: 'compliance' } }
+  } };
   const spec = {
     root: 'compliance-root',
     elements: {
@@ -12,4 +17,11 @@
   } as unknown as Spec;
 </script>
 
-<Canvas {spec} {components} label="Compliance workspace" />
+<Canvas spec={navigation} components={comicCatalogComponents} label="Identity pages" compact />
+{#if components}
+  <Canvas {spec} {components} label="Compliance workspace" />
+{:else if error}
+  <p role="alert">Compliance unavailable: {error}</p>
+{:else}
+  <p role="status">Loading the sealed catalog for compliance…</p>
+{/if}

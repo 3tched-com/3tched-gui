@@ -7,11 +7,17 @@
   let {
     open = $bindable(false),
     title = 'Subsidiary',
+    onhome,
     children
-  }: { open?: boolean; title?: string; children?: Snippet } = $props();
+  }: { open?: boolean; title?: string; onhome?: () => void; children?: Snippet } = $props();
   const drawerId = $props.id();
   let picker = $state<HTMLElement>();
   let toggle = $state<HTMLButtonElement>();
+
+  export function showSettings() {
+    open = true;
+    toggle?.focus();
+  }
 
   function inside(target: EventTarget | null) {
     return target instanceof Node && !!picker?.contains(target);
@@ -34,7 +40,14 @@
 <svelte:window {onpointerdown} />
 <header class="top">
   <div class="bar">
-    <div class="brand"><span class="badge display">Pop!</span><h1 class="display">{title}</h1></div>
+    <div class="brand">
+      {#if onhome}
+        <button type="button" class="badge display" onclick={onhome}>Home</button>
+      {:else}
+        <span class="badge display">Pop!</span>
+      {/if}
+      <h1 class="display">{title}</h1>
+    </div>
     {#if children}
       <div class="picker" role="group" aria-label="Settings" bind:this={picker} {onfocusout} {onkeydown}>
         <button type="button" bind:this={toggle} data-picker-toggle aria-expanded={open} aria-controls={drawerId}
@@ -60,7 +73,9 @@
     color: var(--paper);
     border-bottom: var(--outline);
   }
-  .brand { display: flex; align-items: center; gap: 0.75rem; }
+  .brand { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+  button.badge { cursor: pointer; min-height: 2.5rem; font-size: 1.15rem; }
+  button.badge:focus-visible { outline: 3px solid var(--paper); outline-offset: 3px; }
   h1 { margin: 0; font-size: clamp(1.2rem, 2.5vw, 1.8rem); text-shadow: 3px 3px 0 var(--ink); }
   .badge { background: var(--pop-yellow); color: var(--ink); border: 3px solid var(--ink); padding: 0.1rem 0.5rem; transform: rotate(-4deg); }
   .picker { position: relative; flex: none; }

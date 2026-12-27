@@ -22,13 +22,9 @@
 </script>
 
 {#if compliance}
-  {#if $catalog?.components}
-    <ComplianceView components={$catalog.components} />
-  {:else if $catalog?.error}
-    <p role="alert">Compliance unavailable: {$catalog.error}</p>
-  {:else}
-    <p role="status">Loading the sealed catalog for compliance…</p>
-  {/if}
+  <ComplianceView components={$catalog?.components} error={$catalog?.error} />
 {:else}
-  <Desktop {session} {openChat} />
+  {#key session}
+    <Desktop {session} {openChat} />
+  {/key}
 {/if}
