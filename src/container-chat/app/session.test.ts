@@ -217,7 +217,7 @@ it('ignores a late binding for the previous project, selects in the committed mo
   const previous = Promise.withResolvers<Receipt>();
   // The door returns the empty pair for an unbound agent; the desktop answers
   // with its own shipped default instead of leaving the chat waiting.
-  const unbound = { mode: 'project', provider: 'opencode', model: 'deepseek-v4.1-flash' };
+  const unbound = { mode: 'project', provider: 'custom', model: 'deepseek-v4.1-flash-1214' };
   callMethod.mockResolvedValueOnce(completed(project))
     .mockReturnValueOnce(previous.promise)
     .mockResolvedValueOnce(completed({ mode: 'project', project_id: 'p2' }))
