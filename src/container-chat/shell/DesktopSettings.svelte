@@ -133,7 +133,7 @@
       {/if}
     {/if}
   {:else if $unavailable}
-    <p class="note">No committed desktop record; it opens on demand anyway.</p>
+    <p class="note">Desktop state is unavailable.</p>
   {:else}
     <p class="note">Reading the desktop state…</p>
   {/if}

@@ -17,7 +17,7 @@
   let tab: HTMLButtonElement;
   let body: HTMLDivElement;
   let restore: DockSize = 'normal';
-  async function expand() {
+  export async function expand() {
     size = restore;
     await tick();
     body.querySelector('textarea')?.focus();

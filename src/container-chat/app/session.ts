@@ -1,5 +1,5 @@
 import { FeedReducer, type FeedState, type Frame } from '../state/reducer';
-import { derived, get, writable, readonly } from 'svelte/store';
+import { get, writable, readonly } from 'svelte/store';
 import { DesktopLink } from './desktop-link';
 import { parseDesktopMember, type DesktopMember } from '../shell/desktop-surface';
 import { parseSurface, type PickerSurface } from '../shell/picker';
@@ -199,6 +199,8 @@ export class Session {
   readonly desktopIssue = readonly(this.desktopIssueBox);
   private desktopUnavailableBox = writable(false);
   readonly desktopUnavailable = readonly(this.desktopUnavailableBox);
+  private workspaceNameBox = writable<string | undefined>();
+  readonly workspaceName = readonly(this.workspaceNameBox);
   private desktopConfigureBox = writable<boolean | undefined>(undefined);
   readonly desktopConfigure = readonly(this.desktopConfigureBox);
   private desktopSurfaceBox = writable<DesktopMember | null>(null);
@@ -330,62 +332,35 @@ export class Session {
     const controller = new AbortController();
     this.desktopUnavailableBox.set(false);
     this.desktopConfigureBox.set(undefined);
-    this.resumeDesktop();
+    this.workspaceNameBox.set(undefined);
     void this.followDesktop(controller.signal);
-    const initialize = writable(false);
-    const stopInitialization = derived([initialize, this.desktop], ([allowed, view]) =>
-      allowed && view?.revision === 0
-    ).subscribe(ready => {
-      if (!ready) return;
-      initialize.set(false);
-      void this.initializeDesktop(controller.signal);
-    });
-    void this.hydrateDesktop(controller.signal).then(allowed => initialize.set(allowed));
+    void this.hydrateWorkspace(controller.signal);
     return () => {
-      stopInitialization();
       controller.abort();
       this.selectDesktopBackground = undefined;
       this.setDesktopVisible(false);
     };
   }
 
-  private async hydrateDesktop(signal: AbortSignal) {
+  private async hydrateWorkspace(signal: AbortSignal) {
     try {
       // The mounted self-read publishes initial private state even when the
       // workspace has no provisioning controls. Never render the receipt.
       const receipt = await this.call('identity_sled', 'get_own_identity', {}, signal);
-      if (signal.aborted) return false;
+      if (signal.aborted) return;
       if (receipt.outcome !== 'completed' || receipt.error) {
         this.desktopUnavailableBox.set(true);
-        return false;
+        return;
       }
-      // The mounted self-read reports the caller's actual grants. The guest
-      // FUSE operations are filesystem methods, not a get_catalog service.
-      const { held_capabilities } = inner(receipt);
-      const configure = Array.isArray(held_capabilities) && held_capabilities.includes('cap.desktop.configure@v1');
-      this.desktopConfigureBox.set(configure);
-      // The desktop loads on its own capabilities; no compiled principal to
-      // compare against, so a rebuilt bundle cannot lock the owner out.
-      return configure && held_capabilities.includes('cap.desktop.view@v1')
-        && held_capabilities.includes('cap.desktop.start@v1');
+      const { identity, held_capabilities } = inner(receipt);
+      // Only the verified instance label leaves this read. It never selects a view.
+      const name = (identity as { instance?: { name?: unknown } } | undefined)?.instance?.name;
+      if (typeof name === 'string' && name.trim()) this.workspaceNameBox.set(name.trim());
+      this.desktopConfigureBox.set(Array.isArray(held_capabilities) && held_capabilities.includes('cap.desktop.configure@v1'));
     } catch {
       if (!signal.aborted && !get(this.desktop)) this.desktopUnavailableBox.set(true);
-      return false;
     } finally {
       if (!signal.aborted && get(this.desktopConfigureBox) === undefined) this.desktopConfigureBox.set(false);
-    }
-  }
-
-  private async initializeDesktop(signal: AbortSignal) {
-    try {
-      // Only revision zero is unconfigured. A saved Off choice always wins,
-      // even if another tab changes it during this login.
-      const result = await this.changeDesktop({ mode: 'on_demand', expected_revision: 0 }, signal);
-      if (typeof result === 'string' && get(this.desktop)?.revision === 0) {
-        this.desktopUnavailableBox.set(true);
-      }
-    } catch {
-      if (!signal.aborted && !get(this.desktop)?.revision) this.desktopUnavailableBox.set(true);
     }
   }
 

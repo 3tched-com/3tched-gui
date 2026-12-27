@@ -4,7 +4,7 @@
 </script>
 
 <nav class="identity-pages" aria-label="Identity pages">
-  <a href="/" aria-current={props.current === 'workspace' ? 'page' : undefined}>Workspace</a>
+  <a href="/" aria-current={props.current === 'workspace' ? 'page' : undefined}>Home</a>
   <a href="/compliance" aria-current={props.current === 'compliance' ? 'page' : undefined}>Compliance</a>
 </nav>
 
