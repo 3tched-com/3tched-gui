@@ -62,6 +62,7 @@ export class DesktopLink {
   #consumed = 0n;
   #credited = 0n;
   #creditTimer?: ReturnType<typeof setTimeout>;
+  #creditDue = false;
   #pendingFrame = 0;
   #returns: Uint8Array[] = [];
   #sending = false;
@@ -242,8 +243,17 @@ export class DesktopLink {
     clearTimeout(this.#creditTimer);
     this.#creditTimer = undefined;
     if (this.#abort.signal.aborted || this.#credited === this.#consumed) return;
-    this.#send(0, { type: 'credit', bytes: this.#consumed });
+    // Credit is cumulative, so one waiting acknowledgement covers them all.
+    // Queueing each one outran a return trip slower than the credit timer.
+    this.#creditDue = true;
+    if (!this.#sending) void this.#flush();
+  }
+
+  #encodeCredit(): Uint8Array {
+    this.#creditDue = false;
+    const tab = this.#wire.encode(0, { type: 'credit', bytes: this.#consumed });
     this.#credited = this.#consumed;
+    return tab;
   }
 
   #present(): void {
@@ -314,8 +324,8 @@ export class DesktopLink {
   async #flush(): Promise<void> {
     this.#sending = true;
     try {
-      while (this.#returns.length && !this.#abort.signal.aborted) {
-        const tab = this.#returns.shift()!;
+      while ((this.#returns.length || this.#creditDue) && !this.#abort.signal.aborted) {
+        const tab = this.#returns.shift() ?? this.#encodeCredit();
         const response = await fetch('/api/chat', {
           method: 'POST', credentials: 'omit', headers: { 'content-type': 'application/json' },
           signal: AbortSignal.any([this.#abort.signal, AbortSignal.timeout(15000)]),
