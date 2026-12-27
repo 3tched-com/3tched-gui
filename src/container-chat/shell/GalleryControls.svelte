@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { BaseComponentProps } from '@json-render/svelte';
-  import { getGallery, type Candidate, type CandidateSummary, type EntrySummary } from '../app/gallery';
+  import { getGallery, isHome, type Candidate, type CandidateSummary, type EntrySummary } from '../app/gallery';
   import Canvas from '../canvas/Canvas.svelte';
 
   let { props }: BaseComponentProps<{ view: 'candidates' | 'catalog' }> = $props();
@@ -74,7 +74,11 @@
         {/if}
         <button type="button" disabled={busy} onclick={() => {
           if (confirm(`Delete the private candidate “${item.name}”? Published entries are not affected.`)) {
-            void run(async () => { await api.deleteCandidate(item.candidate_id); await load(); });
+            void run(async () => {
+              await api.deleteCandidate(item.candidate_id);
+              if (alive) context().ondelete();
+              await load();
+            });
           }
         }}>Delete</button>
         {#if reviewed?.candidate_id === item.candidate_id}
@@ -83,7 +87,9 @@
             <svelte:boundary>
               <Canvas spec={candidate.spec} components={context().components} feeds={context().feeds} label="Publication preview" compact />
               {#if candidate.description}<p>{candidate.description}</p>{/if}
-              {#if candidate.promoted_entry_id}
+              {#if isHome(candidate)}
+                <p>This copy is a private home choice and cannot be published here.</p>
+              {:else if candidate.promoted_entry_id}
                 <p>This candidate is already published.</p>
               {:else if Object.keys(candidate.cozo_relations ?? {}).length}
                 <p>This candidate includes backend changes. Canvas review alone cannot approve them.</p>

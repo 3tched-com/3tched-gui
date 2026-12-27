@@ -1,6 +1,7 @@
 import type { Spec } from '@json-render/svelte';
 import { dashboardElementSchemas as schemas, type DashboardTreeNode } from '../../json-render/catalog/dashboard-elements';
 import manifest from '../../../references/operation-dashboard-ui-07/manifest.json';
+import galleryLayout from '../../../references/operation-dashboard-ui-07/specs/gallery.json';
 
 // Vite can only load the static example files shipped with this UI. Nothing
 // in a conversation can select a host path or supply a module specifier.
@@ -21,6 +22,37 @@ function outline(nodes: DashboardTreeNode[], prefix = ''): string[][] {
   });
 }
 
+const stack = (children?: string[]) => ({
+  type: 'Stack', props: { direction: 'vertical', gap: 'md', align: 'stretch', justify: 'start', className: null }, children
+});
+const heading = (text: unknown, level = 'h1') => ({ type: 'Heading', props: { level, text } });
+
+/** Reuse the reference frame and section vocabulary, never its fixture rows,
+ * historical routes or placeholder menu. Entries come from this mount only. */
+export function workspaceFrame(title: string, links: { id: string; label?: string; href: string }[]): Spec {
+  const { root, elements: source } = galleryLayout;
+  const [header] = source.root.children;
+  const children = [header];
+  const elements: Spec['elements'] = { [root]: stack(children), [header]: heading(title, 'h2') };
+  const sections = new Map<string, string[]>();
+  for (const [index, link] of links.entries()) {
+    const reference = manifest.menu_items.find(item => !item.placeholder && item.id === link.id);
+    const section = reference?.section ?? 'Workspace';
+    let members = sections.get(section);
+    if (!members) {
+      members = [];
+      const key = `section-${sections.size}`;
+      sections.set(section, members);
+      children.push(key);
+      elements[key] = { ...card(section, null), children: members };
+    }
+    const key = `feature-${index}`;
+    members.push(key);
+    elements[key] = { type: 'Link', props: { label: link.label ?? reference?.label ?? link.id, href: link.href } };
+  }
+  return { root, elements };
+}
+
 /** Old dashboard props are not the current chat contract, even for matching names. */
 export async function referenceSpec(id: string): Promise<Spec> {
   const source = references.find(item => item.id === id);
@@ -30,10 +62,10 @@ export async function referenceSpec(id: string): Promise<Spec> {
   for (const [key, { type, props, children }] of Object.entries(original.elements)) {
     switch (type) {
       case 'container':
-        elements[key] = { type: 'Stack', props: { direction: 'vertical', gap: 'md', align: 'stretch', justify: 'start', className: null }, children };
+        elements[key] = stack(children);
         break;
       case 'pageHeader':
-        elements[key] = { type: 'Heading', props: { level: 'h1', text: props.title } };
+        elements[key] = heading(props.title);
         break;
       case 'dashboardStatus': {
         const p = schemas.dashboardStatus.props.parse(props);
