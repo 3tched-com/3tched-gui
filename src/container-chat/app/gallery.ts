@@ -7,9 +7,9 @@ import type { Session } from './session';
 import { ReceiptError } from '../door/types';
 
 export type CandidateSummary = {
-  candidate_id: string; name: string; content_hash: string; created_at: string; promoted_entry_id?: string | null;
+  candidate_id: string; name: string; content_hash: string; spec_hash: string; created_at: string; promoted_entry_id?: string | null;
 };
-export type Candidate = CandidateSummary & { description: string; spec: Spec; cozo_relations?: Record<string, unknown[]> };
+export type Candidate = CandidateSummary & { description: string; profile_sha256: string; spec: Spec; cozo_relations?: Record<string, unknown[]> };
 export type EntrySummary = { entry_id: string; name: string; description: string; promoted_at: string; status: string };
 type Entry = EntrySummary & { from_candidate_id: string; content_hash: string; spec: Spec };
 type Page = { next_before?: string | null; total: number };
@@ -41,7 +41,7 @@ function artifacts(spec: Spec) {
 
 type Review = Pick<Candidate, 'candidate_id' | 'content_hash'>;
 export interface Gallery {
-  saveCandidate(spec: Spec): Promise<Candidate>;
+  saveCandidate(spec: Spec, asHome?: boolean): Promise<Candidate>;
   listCandidates(before?: string): Promise<Page & { candidates: CandidateSummary[] }>;
   listCatalog(before?: string): Promise<Page & { entries: EntrySummary[] }>;
   getCandidate(item: CandidateSummary): Promise<Candidate>;
@@ -51,11 +51,41 @@ export interface Gallery {
   retireCatalogEntry(id: string): Promise<void>;
 }
 
+// A private gallery designation, not an authorization or public catalog entry.
+// Ordinary chat saves always carry an empty description, even with this title.
+const HOME_NAME = 'Workspace home';
+const HOME_MARKER = '3tched.workspace.home.v1';
+
+export function isHome(item: Candidate) {
+  return item.name === HOME_NAME && item.description === HOME_MARKER;
+}
+
+export async function readHome(gallery: Gallery, signal?: AbortSignal): Promise<Candidate | undefined> {
+  let before: string | undefined;
+  do {
+    const page = await gallery.listCandidates(before);
+    signal?.throwIfAborted();
+    for (const summary of page.candidates) {
+      if (summary.name !== HOME_NAME) continue;
+      const item = await gallery.getCandidate(summary);
+      signal?.throwIfAborted();
+      if (!isHome(item)) continue;
+      if (!summary.spec_hash || item.spec_hash !== summary.spec_hash ||
+          Object.keys(item.cozo_relations ?? {}).length) throw new Error('Unconfirmed home drawing.');
+      return item;
+    }
+    const next = page.next_before;
+    if (!next) return;
+    if (before && next >= before) throw new Error('Invalid gallery cursor.');
+    before = next;
+  } while (true);
+}
+
 /** The mounted container has principal-owned candidates, not dashboard review queues. */
 export function galleryFor(session: Session): Gallery {
   async function call<T>(method: string, args: Record<string, unknown>): Promise<T> {
     const receipt = await session.call('json_render', method, args);
-    if (receipt.outcome !== 'completed' || receipt.success === false) {
+    if (receipt.outcome !== 'completed' || receipt.error) {
       throw new ReceiptError(receipt, 'Gallery operation not confirmed. Refresh before trying again.');
     }
     const body = receipt.result as { result?: unknown } | undefined;
@@ -67,10 +97,10 @@ export function galleryFor(session: Session): Gallery {
     return entry;
   }
   return {
-    async saveCandidate(spec: Spec) {
-      const name = nameOf(spec);
+    async saveCandidate(spec: Spec, asHome = false) {
+      const name = asHome ? HOME_NAME : nameOf(spec);
       const { candidate } = await call<{ candidate: Candidate }>('save_candidate', {
-        name, description: '', spec, ...artifacts(spec)
+        name, description: asHome ? HOME_MARKER : '', spec, ...artifacts(spec)
       });
       if (!candidate?.candidate_id || !candidate.content_hash || candidate.name !== name) {
         throw new Error('Save not confirmed. Refresh Candidates before trying again.');
@@ -115,4 +145,5 @@ export const [getGallery, setGallery] = createContext<() => {
   feeds: Record<string, unknown>;
   canPreview: (spec: Spec) => boolean;
   show: (spec: Spec) => void;
+  ondelete: () => void;
 }>();

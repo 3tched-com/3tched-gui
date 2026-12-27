@@ -3,7 +3,8 @@
   import { defineCatalog } from '@json-render/core';
   import { defineRegistry, JsonUIProvider, Renderer, schema } from '@json-render/svelte';
   import { z } from 'zod';
-  import WorkspaceHome, { setWorkspace, type Destination } from './WorkspaceHome.svelte';
+  import { admittedHome } from '../app/home';
+  import { workspaceFrame } from '../app/references';
   import ModelModePicker from './ModelModePicker.svelte';
   import GalleryControls from './GalleryControls.svelte';
   import DesktopProvisioning from './DesktopProvisioning.svelte';
@@ -23,10 +24,6 @@
 
   // Never expose provisioning or publication controls to model-authored canvas elements.
   const hostCatalog = defineCatalog(schema, { components: {
-    WorkspaceHome: {
-      props: z.strictObject({ compact: z.boolean() }),
-      description: 'Navigate the mounted workspace and its available tools without opening a desktop.'
-    },
     DesktopProvisioning: {
       props: provisioningProps,
       description: 'Review and confirm an authorized human provisioning plan and its Desktop choice.'
@@ -76,7 +73,7 @@
       description: 'List the native media players the caller may see and send only their permitted, typed actions.'
     }
   }, actions: {} });
-  const { registry } = defineRegistry(hostCatalog, { components: { WorkspaceHome, DesktopProvisioning, DesktopSettings, DesktopFrame, GalleryControls, SealsPanel, LiveLogPanel, RoutingPanel, GrantAdmin, ConfirmationShell, ServiceAdmin, NativeAccess, NativePlayers } });
+  const { registry } = defineRegistry(hostCatalog, { components: { DesktopProvisioning, DesktopSettings, DesktopFrame, GalleryControls, SealsPanel, LiveLogPanel, RoutingPanel, GrantAdmin, ConfirmationShell, ServiceAdmin, NativeAccess, NativePlayers } });
 </script>
 
 <script lang="ts">
@@ -91,7 +88,7 @@
   import Canvas from '../canvas/Canvas.svelte';
   import ChatPanel from '../app/ChatPanel.svelte';
   import { onDestroy, tick } from 'svelte';
-  import { galleryFor, setGallery, type Gallery } from '../app/gallery';
+  import { galleryFor, readHome, setGallery, type Gallery } from '../app/gallery';
   import { comicComponents } from '../canvas/registry';
   import { withComicComponents } from '../catalog/comic-components';
   import ChatDock, { type DockSize } from './ChatDock.svelte';
@@ -117,6 +114,8 @@
   let galleryRevision = $state(0);
   let saveStatus = $state.raw<{ gallery: Gallery; message: string; error?: boolean }>();
   const workspaceName = $derived(session?.workspaceName);
+  const workspaceSurfaces = $derived(session?.workspaceSurfaces);
+  const canvasPin = $derived(session?.canvasPin);
   const catalog = $derived(session?.catalog);
   const provisioning = $derived(session?.provisioning);
   // The desktop is whatever the link carries. The sealed surface member only
@@ -130,7 +129,24 @@
   let ownedLink = $state<DesktopLink | null>(null);
   let view = $state<'home' | 'generated' | 'desktop'>('home');
   let toolsOpen = $state(false);
-  let toolId = $state<string>();
+  let toolsVisited = $state(false);
+  let galleryView = $state<'candidates' | 'catalog'>('candidates');
+  type Surface = 'seals' | 'livelog' | 'grants' | 'routing';
+  let surfaceView = $state<Surface | null>(null);
+  let showProvisioning = $state(false);
+  let composer: ReturnType<typeof ChatPanel>;
+  const panels: Record<string, HTMLDivElement> = {};
+  const services = [
+    { id: 'services', type: 'ServiceAdmin', label: undefined },
+    { id: 'apps', type: 'NativeAccess', label: 'Native app access' },
+    { id: 'players', type: 'NativePlayers', label: 'Native players' }
+  ] as const;
+  const surfaceTabs = $derived([
+    { id: 'seals', label: 'Seals', available: $sealsSurface },
+    { id: 'livelog', label: 'Live log', available: $livelogSurface },
+    { id: 'grants', label: 'Grants & capabilities', available: $grantSurface },
+    { id: 'routing', label: 'Routing', available: $routingSurface }
+  ] as const);
   let content: HTMLElement;
   let toolsPanel: HTMLDivElement;
   let topBar: ReturnType<typeof TopBar>;
@@ -138,12 +154,13 @@
 
   function toggleTools() {
     toolsOpen = !toolsOpen;
-    toolId = undefined;
-    if (toolsOpen) void tick().then(() => toolsPanel?.focus());
+    if (toolsOpen) {
+      toolsVisited = true;
+      void tick().then(() => toolsPanel?.focus());
+    } else showProvisioning = false;
   }
   function selectView(next: typeof view) {
     toolsOpen = false;
-    toolId = undefined;
     pickerOpen = false;
     view = next;
     void tick().then(() => content?.focus());
@@ -214,27 +231,100 @@
   function canPreview(view: Spec) {
     return Object.values(view.elements).every(el => available.has(el.type));
   }
+  let homeRevision = $state(0);
   setGallery(() => ({
     api: galleryApi!, components: components!, feeds, canPreview,
+    ondelete: () => { homeRevision++; },
     show: (shown) => {
       viewMode = undefined;
       spec = shown;
       selectView('generated');
     }
   }));
+  let restored = $state.raw<Spec>();
+  let homeRead = $state('');
+  let designation = $state.raw<{ shown: Spec; drawing: Spec; hash: string; pin: string; gallery: Gallery }>();
+  let latestDrawing: Spec | undefined;
+  let choosing = $state(false);
+  let choiceStatus = $state('');
+  let choiceError = $state('');
+  let readController: AbortController | undefined;
+
+  $effect(() => {
+    homeRevision;
+    const gallery = galleryApi;
+    const pin = $canvasPin;
+    restored = undefined;
+    homeRead = gallery && !pin ? 'Waiting for the chat catalog to verify saved home pages.' : '';
+    designation = undefined;
+    if (!gallery || !pin) return;
+    const controller = new AbortController();
+    readController = controller;
+    homeRead = 'Checking for a saved home…';
+    void readHome(gallery, controller.signal).then(item => {
+      if (controller.signal.aborted) return;
+      restored = item && admittedHome(item, pin, canPreview);
+      homeRead = '';
+    }).catch(() => {
+      if (!controller.signal.aborted) homeRead = 'Your saved home could not be verified. Showing workspace navigation.';
+    });
+    return () => controller.abort();
+  });
+
+  async function chooseHome(event: MouseEvent) {
+    const choice = designation;
+    if (!event.isTrusted || choosing || !choice || choice.shown !== spec ||
+        choice.gallery !== galleryApi || choice.pin !== $canvasPin) return;
+    choosing = true;
+    choiceStatus = 'Saving a private copy for Home…';
+    choiceError = '';
+    // A nonterminal receipt may still have committed. Consume this gesture
+    // once; do not retry a write even when a subsequent read fails.
+    designation = undefined;
+    try {
+      const saved = await choice.gallery.saveCandidate(choice.drawing, true);
+      const current = await readHome(choice.gallery);
+      if (choice.gallery !== galleryApi || choice.pin !== $canvasPin) return;
+      if (!current || current.candidate_id !== saved.candidate_id || current.content_hash !== saved.content_hash ||
+          current.spec_hash !== choice.hash || saved.spec_hash !== choice.hash) throw new Error('Home readback differs.');
+      const drawing = admittedHome(current, choice.pin, canPreview);
+      readController?.abort();
+      homeRead = '';
+      restored = drawing;
+      galleryRevision++;
+      choiceStatus = 'Saved as your private home.';
+    } catch {
+      choiceStatus = '';
+      choiceError = 'Home change not confirmed. Check My candidates and reload before trying again.';
+    } finally { choosing = false; }
+  }
+
   async function saveRendering(next: Spec) {
     const gallery = galleryApi;
     if (!gallery) return;
+    const pin = $canvasPin;
+    latestDrawing = next;
+    designation = undefined;
+    if (!choosing) choiceStatus = choiceError = '';
     saveStatus = { gallery, message: 'Saving private candidate…' };
     try {
       if (!canPreview(next)) throw new Error('The reply used an unavailable component. Ask for a view using the current canvas catalog.');
       const saved = await gallery.saveCandidate(next);
-      if (gallery === galleryApi) {
+      if (gallery === galleryApi && latestDrawing === next) {
         saveStatus = { gallery, message: `Saved “${saved.name}” to your private candidates.` };
         galleryRevision += 1;
+        if (pin && pin === $canvasPin) {
+          try {
+            const drawing = admittedHome(saved, pin, canPreview);
+            designation = { shown: next, drawing, hash: saved.spec_hash, pin, gallery };
+          } catch {
+            choiceError = 'Only a static chat drawing can be used as Home.';
+          }
+        }
       }
     } catch (reason) {
-      if (gallery === galleryApi) {
+      if (gallery === galleryApi && latestDrawing === next) {
+        choiceError = 'Private save not confirmed. Check My candidates before trying again.';
         saveStatus = { gallery, error: true, message: reason instanceof Error ? reason.message : 'The rendering could not be saved.' };
       }
     }
@@ -282,71 +372,58 @@
     chatSize = openChat || chat.open ? 'normal' : 'min';
   });
 
-  // One list for both Home and the compact menu over a canvas. A tool mounts
-  // only on selection; individual actions still depend on its own live reads.
-  type Tool = {
-    id: string;
-    label: string;
-    description: string;
-    type: string;
-    props?: Record<string, unknown>;
-  };
-  const tools = $derived.by(() => {
-    const items: Tool[] = [];
-    if (!session) return items;
-    if (galleryApi) {
-      items.push(
-        { id: 'candidates', label: 'My candidates', description: 'Show private canvases and review them for publication.', type: 'GalleryControls', props: { view: 'candidates' } },
-        { id: 'catalog', label: 'Shared catalog', description: 'Browse and open published pages.', type: 'GalleryControls', props: { view: 'catalog' } }
-      );
-    }
-    if ($sealsSurface) items.push({ id: 'seals', label: 'Seals', description: 'Inspect sealed reports and tool calls.', type: 'SealsPanel' });
-    if ($livelogSurface) items.push({ id: 'log', label: 'Live log', description: 'Follow ledger entries and agent handoffs.', type: 'LiveLogPanel' });
-    if ($routingSurface) items.push({ id: 'routing', label: 'Routing', description: 'Inspect routing decisions, tags and policies.', type: 'RoutingPanel' });
-    if ($grantSurface) items.push({ id: 'grants', label: 'Grants & capabilities', description: 'Review direct and inherited access.', type: 'GrantAdmin' });
-    if ($provisioning) items.push({ id: 'provision', label: 'Workspace provisioning', description: 'Review an authorized provisioning plan.', type: 'DesktopProvisioning', props: $provisioning.props });
-    items.push(
-      { id: 'services', label: 'Backend services', description: 'Check which services you can manage.', type: 'ServiceAdmin' },
-      { id: 'apps', label: 'Native app access', description: 'Check the connection to local applications.', type: 'NativeAccess' },
-      { id: 'players', label: 'Native players', description: 'Find available media players.', type: 'NativePlayers' }
-    );
-    return items;
-  });
-  const selectedTool = $derived(tools.find(item => item.id === toolId));
-  // Other surfaces may arrive while someone is reviewing a form. Recreate it
-  // only when the selected tool or its own backing authority changes.
-  const toolOwner = $derived(selectedTool?.type === 'GalleryControls' ? galleryApi :
-    selectedTool?.type === 'DesktopProvisioning' ? $provisioning : session);
-  function openTool(id: string) {
-    toolId = id;
-    toolsOpen = true;
+  function openTools(panel: string, surface: Surface | null = null) {
+    toolsVisited = toolsOpen = true;
+    surfaceView = surface;
+    showProvisioning = panel === 'provision';
+    if (panel === 'candidates' || panel === 'catalog') galleryView = panel;
     void tick().then(() => {
-      if (toolsPanel) {
-        toolsPanel.scrollTop = 0;
-        toolsPanel.focus();
-      }
+      const target = panels[panel === 'candidates' || panel === 'catalog' ? 'surface' : panel] ?? toolsPanel;
+      target?.focus();
+      target?.scrollIntoView({ block: 'nearest' });
     });
   }
-  const destinations = $derived.by(() => {
-    const entries: Destination[] = [];
-    if (session && chat) entries.push({
-      label: 'Chat & modes', description: 'Ask a question or change your chat mode.',
-      open: () => { toolsOpen = false; void dock.expand(); }
-    });
-    if (hasCanvas) entries.push({
-      label: 'Generated canvas', description: 'Return to your current page.',
-      open: () => selectView('generated')
-    });
-    for (const item of tools) entries.push({
-      label: item.label, description: item.description, open: () => openTool(item.id)
-    });
-    if (session) entries.push({
-      label: 'Settings', description: 'Review model choices and desktop settings.',
-      open: () => { toolsOpen = false; topBar.showSettings(); }
-    });
-    return entries;
+
+  // The host supplies only handlers for mounted controls. Links are ordinary
+  // Canvas elements; neither the reference menu nor a saved spec grants access.
+  const workspace = $derived.by(() => {
+    const navigation = new Map<string, () => void>();
+    const links: { id: string; href: string; label?: string }[] = [];
+    function add(id: string, open: () => void, label?: string) {
+      const href = `#workspace-${id}`;
+      if (navigation.has(href)) return;
+      navigation.set(href, open);
+      links.push({ id, label, href });
+    }
+    if (session) {
+      if (chat) add('chat', () => void dock.expand());
+      if (picker) add('settings', () => topBar.showSettings(), 'Settings');
+      if (hasCanvas) add('generated', () => selectView('generated'), 'Generated canvas');
+      if (galleryApi) {
+        add('gallery', () => openTools('candidates'));
+        add('catalog', () => openTools('catalog'));
+      }
+      for (const { id, label } of services) add(id, () => openTools(id), label);
+      if ($provisioning) add('provision', () => openTools('provision'), 'Workspace provisioning');
+      for (const surface of $workspaceSurfaces ?? []) {
+        const { name, schema } = surface;
+        const tab = surfaceTabs.find(item => item.id === name);
+        if (tab) {
+          if (tab.available) add(tab.id, () => openTools('surface', tab.id), tab.label);
+        } else if (name === 'browser.desktop') {
+          if ($desktopDeclared) add(name, () => topBar.showSettings(), 'Desktop settings');
+        } else if (chat && name !== 'gallery' && name !== 'chat.picker') {
+          add(`render-${name}`, () => {
+            composer.prepareView(name, schema);
+            void dock.expand();
+          }, `Render ${name} in chat`);
+        }
+      }
+    }
+    links.push({ id: 'compliance', href: '/compliance', label: 'Compliance' });
+    const title = restored ? 'Workspace features' : $workspaceName ? `Welcome to ${$workspaceName}` : 'Welcome to your workspace';
+    return { spec: workspaceFrame(title, links), navigation };
   });
-  setWorkspace(() => ({ name: $workspaceName, destinations }));
 </script>
 {#snippet settings()}
   {#if picker}
@@ -355,13 +432,6 @@
   <JsonUIProvider>
     <Renderer {registry} spec={{ root: 'desktop-settings', elements: {
       'desktop-settings': { type: 'DesktopSettings', props: {} }
-    } }} />
-  </JsonUIProvider>
-{/snippet}
-{#snippet launcher(compact: boolean)}
-  <JsonUIProvider>
-    <Renderer {registry} spec={{ root: 'home', elements: {
-      home: { type: 'WorkspaceHome', props: { compact } }
     } }} />
   </JsonUIProvider>
 {/snippet}
@@ -378,11 +448,27 @@
     {/if}
   </div>
   <main class="canvas" aria-label="Workspace" bind:this={content} tabindex="-1">
-    {#if atHome && !toolsOpen}
-      <div class="background-frame generated">
-        {@render launcher(false)}
-        {#if $catalog?.error}
+    {#if atHome}
+      <div class="background-frame generated home">
+        {#if components?.length}
+          {#if restored}
+            <svelte:boundary>
+              <Canvas spec={restored} {components} label="My home" navigation={workspace.navigation} compact />
+              {#snippet failed()}<p role="alert">The saved home could not be displayed.</p>{/snippet}
+            </svelte:boundary>
+          {/if}
+          {#if ['Stack', 'Heading', 'Card', 'Link'].every(name => available.has(name))}
+            <nav aria-label="Workspace features">
+              <Canvas spec={workspace.spec} {components} label="Workspace navigation" navigation={workspace.navigation} compact />
+            </nav>
+          {:else}
+            <p role="alert">Workspace navigation is unavailable in this catalog. Chat and tools are still available.</p>
+          {/if}
+          {#if homeRead}<p role="status">{homeRead}</p>{/if}
+        {:else if $catalog?.error}
           <p class="panel" role="alert">Canvas and gallery unavailable: {$catalog.error}</p>
+        {:else}
+          <p role="status">Loading workspace components…</p>
         {/if}
       </div>
     {:else if view === 'desktop' && (ownedLink || $desktopIssue)}
@@ -398,48 +484,117 @@
     {/if}
     {#if views.canvas && components?.length}
       <div class="background-frame generated" hidden={view !== 'generated'}>
+        {#if designation?.shown === spec && !choosing}
+          <button type="button" class="choose" onclick={chooseHome}>Use as home</button>
+        {/if}
+        {#if choiceStatus}<p role="status">{choiceStatus}</p>{/if}
+        {#if choiceError}<p role="alert">{choiceError}</p>{/if}
         <Canvas spec={views.canvas} {components} {feeds} {forma} />
       </div>
     {:else if view === 'generated'}
       <p class="panel" role="status">{$catalog?.error || 'Loading the sealed catalog for the canvas…'}</p>
     {/if}
-    {#if session && !atHome}
+    {#if session}
       <button class="tools" type="button" aria-expanded={toolsOpen} aria-controls="workspace-tools" onclick={toggleTools}>
         {toolsOpen ? 'Hide tools' : 'Gallery & tools'}
       </button>
     {/if}
-    <div class="column" class:full={atHome} id="workspace-tools" hidden={!toolsOpen}
-      bind:this={toolsPanel} tabindex="-1" role="region" aria-label={selectedTool?.label ?? 'Gallery & tools'}>
-      {#if toolsOpen}
-        {#if selectedTool}
-          {#if !atHome}
-            <button type="button" onclick={() => { toolId = undefined; toolsPanel.focus(); }}>Back to tools</button>
-          {/if}
-          {#if selectedTool.type === 'GalleryControls' && saveStatus?.gallery === galleryApi}
-            <p class="panel" role={saveStatus.error ? 'alert' : 'status'}>{saveStatus.message}</p>
-          {/if}
-          {#key toolOwner}
-            {#key selectedTool.type === 'GalleryControls' ? `${selectedTool.id}:${galleryRevision}` : selectedTool.id}
-              <JsonUIProvider>
-                <Renderer {registry} spec={{ root: 'tool', elements: {
-                  tool: { type: selectedTool.type, props: selectedTool.props ?? {} }
-                } }} />
-              </JsonUIProvider>
-            {/key}
-          {/key}
-        {:else}
-          {@render launcher(true)}
-          {#if $catalog?.error}
-            <p role="alert">Canvas and gallery unavailable: {$catalog.error}</p>
-          {/if}
+    <div class="column" id="workspace-tools" hidden={!toolsOpen} bind:this={toolsPanel}
+      tabindex="-1" role="region" aria-label="Gallery & tools">
+      {#if session && toolsVisited}
+        {#if hasCanvas && view !== 'generated'}
+          <button type="button" onclick={() => selectView('generated')}>Generated canvas</button>
         {/if}
+        {#if $provisioning}
+          <div bind:this={panels.provision} tabindex="-1">
+            <button type="button" aria-expanded={showProvisioning} onclick={() => (showProvisioning = !showProvisioning)}>
+              {showProvisioning ? 'Hide workspace provisioning' : 'Review workspace provisioning'}
+            </button>
+            {#if showProvisioning}
+              {#key $provisioning}
+                <JsonUIProvider>
+                  <Renderer {registry} spec={{ root: 'provision', elements: {
+                    provision: { type: 'DesktopProvisioning', props: $provisioning.props }
+                  } }} />
+                </JsonUIProvider>
+              {/key}
+            {/if}
+          </div>
+        {/if}
+        {#each services as { id, type } (id)}
+          <div bind:this={panels[id]} tabindex="-1">
+            <JsonUIProvider>
+              <Renderer {registry} spec={{ root: id, elements: { [id]: { type, props: {} } } }} />
+            </JsonUIProvider>
+          </div>
+        {/each}
+        <div bind:this={panels.surface} tabindex="-1">
+          {#if surfaceTabs.some(tab => tab.available)}
+            <nav class="gallery-switch" aria-label="View">
+              <button type="button" aria-pressed={!surfaceView} onclick={() => (surfaceView = null)}>Gallery</button>
+              {#each surfaceTabs as tab (tab.id)}
+                {#if tab.available}
+                  <button type="button" aria-pressed={surfaceView === tab.id} onclick={() => (surfaceView = tab.id)}>{tab.label}</button>
+                {/if}
+              {/each}
+            </nav>
+          {/if}
+          {#if $sealsSurface && surfaceView === 'seals'}
+            <JsonUIProvider>
+              <Renderer {registry} spec={{ root: 'seals', elements: {
+                seals: { type: 'SealsPanel', props: {} }
+              } }} />
+            </JsonUIProvider>
+          {:else if $livelogSurface && surfaceView === 'livelog'}
+            <JsonUIProvider>
+              <Renderer {registry} spec={{ root: 'livelog', elements: {
+                livelog: { type: 'LiveLogPanel', props: {} }
+              } }} />
+            </JsonUIProvider>
+          {:else if $grantSurface && surfaceView === 'grants'}
+            <JsonUIProvider>
+              <Renderer {registry} spec={{ root: 'grants', elements: {
+                grants: { type: 'GrantAdmin', props: {} }
+              } }} />
+            </JsonUIProvider>
+          {:else if $routingSurface && surfaceView === 'routing'}
+            <JsonUIProvider>
+              <Renderer {registry} spec={{ root: 'routing', elements: {
+                routing: { type: 'RoutingPanel', props: {} }
+              } }} />
+            </JsonUIProvider>
+          {:else if galleryApi}
+            <div>
+              <nav class="gallery-switch" aria-label="Gallery">
+                <button type="button" aria-pressed={galleryView === 'candidates'} onclick={() => (galleryView = 'candidates')}>Candidates</button>
+                <button type="button" aria-pressed={galleryView === 'catalog'} onclick={() => (galleryView = 'catalog')}>Catalog</button>
+              </nav>
+              {#if saveStatus?.gallery === galleryApi}
+                <p class="panel" role={saveStatus.error ? 'alert' : 'status'}>{saveStatus.message}</p>
+              {/if}
+              {#key galleryApi}
+                {#key `${galleryView}:${galleryRevision}`}
+                  <JsonUIProvider>
+                    <Renderer {registry} spec={{ root: 'gallery', elements: {
+                      gallery: { type: 'GalleryControls', props: { view: galleryView } }
+                    } }} />
+                  </JsonUIProvider>
+                {/key}
+              {/key}
+            </div>
+          {:else if $catalog?.error}
+            <p role="alert">Canvas and gallery unavailable: {$catalog.error}</p>
+          {:else}
+            <p role="status">Loading the sealed catalog for canvas and gallery…</p>
+          {/if}
+        </div>
       {/if}
     </div>
   </main>
   {#if chat}
     <ChatDock bind:this={dock} bind:size={chatSize} title="Chat" bottom="{navSpec ? navHeight : 0}px" top="{topHeight}px">
       {#if session}
-        <ChatPanel {session} onview={showTurn} oncomplete={saveRendering} />
+        <ChatPanel bind:this={composer} {session} onview={showTurn} oncomplete={saveRendering} />
       {:else}
         <p class="placeholder">Not connected yet.</p>
       {/if}
@@ -512,10 +667,21 @@
     margin: 1rem;
     font-weight: 700;
   }
-  .column.full {
-    inset: var(--top-h) 0 0;
-    width: auto;
-    border: 0;
-    padding: 1.5rem max(1rem, (100% - 65rem) / 2) 5rem;
+  .home { padding: clamp(1rem, 4vw, 3rem) max(1rem, (100% - 65rem) / 2) 6rem; overflow-wrap: anywhere; }
+  .home nav :global(.stack) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
+  .home nav :global(.heading) { grid-column: 1 / -1; color: var(--pop-blue); text-shadow: 2px 2px 0 var(--pop-yellow); }
+  .home nav :global(.card) { margin: 0; }
+  .home nav :global(.link) { display: block; padding: .6rem .25rem; font-size: 1.15rem; font-weight: 700; }
+  .home nav :global(a.link:hover), .home nav :global(a.link:focus-visible) { background: var(--pop-yellow); }
+  .gallery-switch { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .6rem; }
+  .gallery-switch button, .choose {
+    border: 3px solid var(--ink);
+    background: var(--paper);
+    color: var(--ink);
+    font-weight: 700;
+    padding: .45rem .7rem;
+    cursor: pointer;
   }
+  .choose { margin: 1rem; background: var(--pop-yellow); }
+  .gallery-switch button[aria-pressed='true'] { background: var(--pop-red); color: var(--paper); }
 </style>

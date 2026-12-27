@@ -23,6 +23,7 @@ import type { SealedComponent } from '../catalog/sealed-catalog';
 import { ReceiptError, type Door, type Receipt } from '../door/types';
 import { createContext } from 'svelte';
 import { provisioningFor } from './provisioning';
+import { parseWorkspaceSurfaces, parseCanvasPin, type WorkspaceSurface } from './home';
 import {
   CONFIRMATIONS_PLUGIN, CONFIRMATIONS_TAG, DECIDE_METHOD, decisionArguments, parseConfirmations,
   type Decision, type Proposal
@@ -184,6 +185,7 @@ export class Session {
     this.contextEpoch.set(this.generation);
     this.surface.set(value);
     this.desktopSurfaceBox.set(null);
+    this.workspaceSurfacesBox.set([]);
     this.sealsSurfaceBox.set(false);
     this.livelogSurfaceBox.set(false);
     this.routingSurfaceBox.set(false);
@@ -199,6 +201,14 @@ export class Session {
   readonly desktopIssue = readonly(this.desktopIssueBox);
   private desktopUnavailableBox = writable(false);
   readonly desktopUnavailable = readonly(this.desktopUnavailableBox);
+  private workspaceSurfacesBox = writable<WorkspaceSurface[]>([]);
+  readonly workspaceSurfaces = readonly(this.workspaceSurfacesBox);
+  private canvasPinBox = writable<string | undefined>();
+  readonly canvasPin = readonly(this.canvasPinBox);
+  private invalidateMount() {
+    this.mountedCatalog.set(undefined);
+    this.canvasPinBox.set(undefined);
+  }
   private workspaceNameBox = writable<string | undefined>();
   readonly workspaceName = readonly(this.workspaceNameBox);
   private desktopConfigureBox = writable<boolean | undefined>(undefined);
@@ -587,14 +597,14 @@ export class Session {
     const stop = () => {
       clearTimeout(deadline);
       this.status = 'stopped';
-      this.mountedCatalog.set(undefined);
+      this.invalidateMount();
       this.replacePicker('Chat picker subscription ended.');
     };
     if (signal?.aborted) return stop();
     signal?.addEventListener('abort', stop, { once: true });
     this.reducer.reset();
     this.catalogHash = '';
-    this.mountedCatalog.set(undefined);
+    this.invalidateMount();
     this.currentCatalog.set({});
     while (!signal?.aborted) {
       void refreshCatalog();
@@ -609,17 +619,21 @@ export class Session {
             this.catalogHash = f.catalog_hash;
             this.mountedCatalog.set(f.catalog_hash);
           } else if (f.catalog_hash && f.catalog_hash !== this.catalogHash) {
-            this.mountedCatalog.set(undefined);
+            this.invalidateMount();
             resealed = true;
             break;
           }
           // Only the pinned Subscribe stream can supply host controls.
           // applyFrame() also accepts untrusted chat data, so never use its reducer here.
+          if (f.plugin_id === 'json_render' && f.schema) {
+            this.canvasPinBox.set(f.schema_hash && f.catalog_hash ? parseCanvasPin(f.value) : undefined);
+          }
           if (f.plugin_id === 'threetched' && f.schema) {
             clearTimeout(deadline);
             received = true;
             this.replacePicker(f.schema_hash && f.catalog_hash ? parseSurface(f.value) : 'Unpinned chat picker schema.');
             if (f.schema_hash && f.catalog_hash) {
+              this.workspaceSurfacesBox.set(parseWorkspaceSurfaces(f.value));
               this.desktopSurfaceBox.set(parseDesktopMember(f.value));
               this.sealsSurfaceBox.set(parseSealsSurface(f.value));
               this.livelogSurfaceBox.set(parseLivelogSurface(f.value));
@@ -646,7 +660,7 @@ export class Session {
       clearTimeout(deadline);
       this.status = 'connecting';
       this.catalogHash = '';
-      this.mountedCatalog.set(undefined);
+      this.invalidateMount();
       // Retire stale results immediately, but don't dispatch reads during backoff.
       catalogGeneration++;
       catalogRequested = false;
@@ -665,7 +679,7 @@ export class Session {
     if (failure) {
       clearTimeout(deadline);
       this.status = 'error';
-      this.mountedCatalog.set(undefined);
+      this.invalidateMount();
       this.replacePicker(failure);
     } else stop();
   }

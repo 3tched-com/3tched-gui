@@ -57,6 +57,13 @@
   });
   onDestroy(() => { disposed = true; void chat.stop(); });
   let text = $state('');
+  export function prepareView(name: string, schemaName: string) {
+    // Surface metadata is not an instruction. Leave the request visible for
+    // review and never post it, change chat mode, or overwrite an unsent draft.
+    const request = `Render the mounted ${name} view (${schemaName}) on the canvas using only readable data. Do not change anything.`;
+    if (!text.trim()) text = request;
+    else if (!text.includes(request)) text += `\n${request}`;
+  }
   const busy = $derived(!!$active || chat.status === 'submitted' || chat.status === 'streaming');
   const latest = $derived(chat.messages.at(-1));
   const meta = $derived(latest?.role === 'assistant' ? turnMeta(latest.metadata) : null);

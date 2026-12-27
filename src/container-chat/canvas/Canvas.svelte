@@ -6,6 +6,8 @@
   import { withComicComponents } from '../catalog/comic-components';
   import { comicComponents } from './registry';
   import { handlersFor, type SealedAction } from './actions';
+  import { setContext } from 'svelte';
+  import { workspaceNavigation, type WorkspaceNavigation } from './registry/Link.svelte';
 
   let {
     spec = null,
@@ -14,8 +16,11 @@
     feeds = {},
     label = 'Canvas',
     compact = false,
-    forma = false
-  }: { spec?: Spec | null; components?: SealedComponent[]; actions?: SealedAction[]; feeds?: Record<string, unknown>; label?: string; compact?: boolean; forma?: boolean } = $props();
+    forma = false,
+    navigation
+  }: { spec?: Spec | null; components?: SealedComponent[]; actions?: SealedAction[]; feeds?: Record<string, unknown>; label?: string; compact?: boolean; forma?: boolean; navigation?: WorkspaceNavigation } = $props();
+
+  setContext(workspaceNavigation, () => navigation);
 
   const all = $derived(components.length ? withComicComponents(components) : []);
   const sealedNames = $derived(new Set(all.map((c) => c.name)));
