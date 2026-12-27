@@ -223,8 +223,8 @@ export class Session {
   private confirmationsBox = writable<Proposal[]>([]);
   /** The caller's own open proposals. Only the private, mounted confirmations subscription writes this. */
   readonly confirmations = readonly(this.confirmationsBox);
-  private confirmationsUnavailableBox = writable(false);
-  readonly confirmationsUnavailable = readonly(this.confirmationsUnavailableBox);
+  private confirmationsIssueBox = writable('');
+  readonly confirmationsIssue = readonly(this.confirmationsIssueBox);
   private activeCalls = 0;
   private callWaiters: Array<() => void> = [];
 
@@ -255,7 +255,7 @@ export class Session {
    */
   watchConfirmations(): () => void {
     const controller = new AbortController();
-    this.confirmationsUnavailableBox.set(false);
+    this.confirmationsIssueBox.set('');
     void this.followConfirmations(controller.signal);
     return () => {
       controller.abort();
@@ -265,6 +265,7 @@ export class Session {
 
   private async followConfirmations(signal: AbortSignal) {
     let retries = 0;
+    let issue = 'The tool approval connection is unavailable.';
     while (!signal.aborted) {
       // A new stream is a new delivery; never decide on the previous one.
       this.confirmationsBox.set([]);
@@ -276,7 +277,7 @@ export class Session {
           const open = frame.tombstone ? [] : parseConfirmations(frame.value, Date.now() / 1000);
           if (open) {
             this.confirmationsBox.set(open);
-            this.confirmationsUnavailableBox.set(false);
+            this.confirmationsIssueBox.set('');
           }
         }
         if (signal.aborted) return;
@@ -286,6 +287,10 @@ export class Session {
       } catch (error) {
         if (signal.aborted) return;
         this.confirmationsBox.set([]);
+        if (subscriptionCode(error) === 'PERMISSION_DENIED') {
+          issue = 'This session does not have permission to view tool approvals.';
+          break;
+        }
         if (!isRetryable(error) || retries >= MAX_RECONNECTS) break;
         retries += 1;
         await waitForReconnect(retries, signal);
@@ -293,7 +298,7 @@ export class Session {
     }
     if (!signal.aborted) {
       this.confirmationsBox.set([]);
-      this.confirmationsUnavailableBox.set(true);
+      this.confirmationsIssueBox.set(issue);
     }
   }
 

@@ -10,7 +10,7 @@
   let { props: _props }: { props: Record<string, never> } = $props();
   const session = getDesktopSession()();
   let open = $state<Proposal[]>([]);
-  let unavailable = $state(false);
+  let issue = $state('');
   let deciding = $state<string>();
   let notice = $state('');
   let error = $state('');
@@ -20,12 +20,12 @@
     if (!session) return;
     const stop = session.watchConfirmations();
     const unOpen = session.confirmations.subscribe(next => (open = next));
-    const unAvail = session.confirmationsUnavailable.subscribe(next => (unavailable = next));
+    const unIssue = session.confirmationsIssue.subscribe(next => (issue = next));
     const tick = setInterval(() => (now = Date.now() / 1000), 1000);
     return () => {
       clearInterval(tick);
       unOpen();
-      unAvail();
+      unIssue();
       stop();
     };
   });
@@ -56,10 +56,10 @@
   }
 </script>
 
-{#if shown.length || notice || error || unavailable}
+{#if shown.length || notice || error || issue}
   <section class="confirmations" aria-label="Confirmations" aria-live="polite">
-    {#if unavailable}
-      <p role="alert">Tool approvals are unavailable in this session.</p>
+    {#if issue}
+      <p role="alert">{issue}</p>
     {/if}
     {#each shown as p (p.proposal_id)}
       <article class="proposal">
