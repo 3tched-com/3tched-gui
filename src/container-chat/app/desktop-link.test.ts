@@ -81,3 +81,37 @@ it('acknowledges a trickling frame over a slow return path without dropping the 
   expect(totals.at(-1)).toBe(BigInt(bytes));
   link.close();
 }, 10_000);
+
+it('rerenders a burst of desktop patches once, with every patch applied', async () => {
+  sequence = 0;
+  let stream!: ReadableStreamDefaultController<Uint8Array>;
+  vi.stubGlobal('fetch', async () => new Response(new ReadableStream<Uint8Array>({
+    start(controller) { stream = controller; }
+  })));
+  const frames: FrameRequestCallback[] = [];
+  vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame));
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => { frames[id - 1] = () => {}; });
+  const link = DesktopLink.connect();
+  await pause(0);
+  const seen: (string | undefined)[] = [];
+  link.attachSpec((spec) => { seen.push(spec?.root); }, () => {});
+  const push = (tab: Uint8Array) => {
+    const part = { type: 'data-xfce', data: { tab: btoa(String.fromCharCode(...tab)) } };
+    stream.enqueue(new TextEncoder().encode(`data: ${JSON.stringify(part)}\n\n`));
+  };
+  const patch = (root: string) =>
+    push(record(8, 0, new TextEncoder().encode(JSON.stringify([{ op: 'add', path: '/root', value: root }]))));
+  push(record(1, 0, new Uint8Array([2])));
+  ['one', 'two', 'three'].forEach(patch);
+  await pause(20);
+  expect(seen).toEqual([undefined]);
+  expect(frames).toHaveLength(1);
+  frames[0]!(0);
+  expect(seen).toEqual([undefined, 'three']);
+  // A patch still waiting for its frame must not reappear after the desktop closes.
+  patch('late');
+  await pause(20);
+  link.close();
+  frames.slice(1).forEach((frame) => frame(0));
+  expect(seen).toEqual([undefined, 'three', undefined]);
+});

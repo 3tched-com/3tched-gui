@@ -68,6 +68,7 @@ export class DesktopLink {
   #sending = false;
   #spec: Spec | null = null;
   #onSpec?: (spec: Spec | null) => void;
+  #specFrame = 0;
   #notify?: (note: string) => void;
   #screen?: DesktopScreen;
   #viewer?: { canvas: HTMLCanvasElement; shown: (visible: boolean) => void; presented: () => void };
@@ -201,7 +202,7 @@ export class DesktopLink {
         return;
       case 'patch':
         this.#spec = applyDesktopPatches(this.#spec, record.patches);
-        this.#onSpec?.(this.#spec);
+        this.#publishSpec();
         return;
       case 'focus': return;
     }
@@ -281,6 +282,15 @@ export class DesktopLink {
     });
   }
 
+  /** Every patch is applied at once; a burst rerenders at most once per frame. */
+  #publishSpec(): void {
+    if (this.#specFrame) return;
+    this.#specFrame = requestAnimationFrame(() => {
+      this.#specFrame = 0;
+      this.#onSpec?.(this.#spec);
+    });
+  }
+
   #setNote(note: string): void {
     this.#note = note;
     this.#notify?.(note);
@@ -352,6 +362,8 @@ export class DesktopLink {
 
   #clear(): void {
     this.#clearPixels();
+    cancelAnimationFrame(this.#specFrame);
+    this.#specFrame = 0;
     this.#spec = null;
     this.#onSpec?.(null);
   }
