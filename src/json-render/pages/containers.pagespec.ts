@@ -11,7 +11,7 @@ export const containersPageSpec: Spec = {
   elements: {
     page: {
       type: "container",
-      props: { className: "sc-page" },
+      props: {},
       children: ["header", "waiting", "ownership", "config"],
     },
     header: {
@@ -25,21 +25,18 @@ export const containersPageSpec: Spec = {
       type: "text",
       props: {
         text: "No containers detected. Waiting for live data…",
-        className: null,
       },
     },
     ownership: {
       type: "text",
       props: {
         text: "System and User containers. None detected.",
-        className: null,
       },
     },
     config: {
       type: "text",
       props: {
         text: "Config and Devices. Container configuration via Generative UI. Illustrative. No configuration is sent.",
-        className: null,
       },
     },
   },

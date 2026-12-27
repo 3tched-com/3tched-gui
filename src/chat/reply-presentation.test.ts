@@ -7,7 +7,7 @@ describe("replyPresentation", () => {
     expect(rendered.content).toBe("The bridge answered.");
     expect(rendered.canvasSpec).toEqual({
       root: "reply",
-      elements: { reply: { type: "text", props: { text: "The bridge answered.", className: null } } },
+      elements: { reply: { type: "text", props: { text: "The bridge answered." } } },
     });
   });
 

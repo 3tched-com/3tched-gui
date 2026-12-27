@@ -4,7 +4,7 @@ import SpecRenderer from "../svelte/SpecRenderer.svelte";
 import { act, cleanup, fireEvent, render, screen } from "../test/native";
 import type { Candidate, CatalogEntry, Suggestion, UiGallery } from "./ui-gallery";
 
-const spec = { root: "title", elements: { title: { type: "text", props: { text: "Submitted canvas", className: null } } } };
+const spec = { root: "title", elements: { title: { type: "text", props: { text: "Submitted canvas" } } } };
 const suggestion: Suggestion = {
   suggestion_id: "submission", from_principal: "creator", candidate_id: "candidate",
   title: "Submitted canvas", spec_hash: "a".repeat(64), profile_sha256: "b".repeat(64),

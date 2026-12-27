@@ -114,5 +114,5 @@ it("retains a rejected UI fence and still renders a later valid fence", () => {
 
 it("represents ordinary executable-looking code as escaped catalog data", () => {
   const result = readCanvasResponse("```html\n<script>alert(1)</script>\n```");
-  expect(result.canvasSpec?.elements.code).toEqual({ type: "text", props: { text: "<script>alert(1)</script>", className: null } });
+  expect(result.canvasSpec?.elements.code).toEqual({ type: "text", props: { text: "<script>alert(1)</script>" } });
 });

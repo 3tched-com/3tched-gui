@@ -192,7 +192,7 @@ const chapters: StoryChapter[] = [
 
 export const storyReferences = chapters.map(chapter => {
   const elements: Spec["elements"] = {
-    root: { type: "container", props: { className: null }, children: ["header", "reference", ...chapter.parts.map((_, i) => `section-${i}`)] },
+    root: { type: "container", props: {}, children: ["header", "reference", ...chapter.parts.map((_, i) => `section-${i}`)] },
     header: { type: "pageHeader", props: { title: chapter.label, subtitle: "3tched walkthrough" } },
     reference: status("Walkthrough", `${chapter.summary} Static reference: captured values are dated, everything else is illustrative.`),
   };

@@ -149,7 +149,7 @@ export function replyPresentation(content: string) {
   try {
     const canvasSpec = validateCanvasSpec({
       root: "reply",
-      elements: { reply: { type: "text", props: { text, className: null } } },
+      elements: { reply: { type: "text", props: { text } } },
     });
     return { ...rendered, content: rendered.content || text, canvasSpec };
   } catch {

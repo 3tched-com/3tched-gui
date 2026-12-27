@@ -878,21 +878,8 @@
       "props_schema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
-        "properties": {
-          "className": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "className"
-        ],
+        "properties": {},
+        "required": [],
         "additionalProperties": false
       }
     },
@@ -977,21 +964,10 @@
         "properties": {
           "text": {
             "type": "string"
-          },
-          "className": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
           }
         },
         "required": [
-          "text",
-          "className"
+          "text"
         ],
         "additionalProperties": false
       }
@@ -1059,21 +1035,8 @@
       "props_schema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
-        "properties": {
-          "className": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "className"
-        ],
+        "properties": {},
+        "required": [],
         "additionalProperties": false
       }
     },

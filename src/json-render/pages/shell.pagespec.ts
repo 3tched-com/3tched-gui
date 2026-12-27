@@ -13,12 +13,12 @@ export function createShellSpec(sections: NavSection[]): Spec {
       ...menu.elements,
       shell: {
         type: "container",
-        props: { className: "sc-shell" },
+        props: {},
         children: [menu.root, "session-controls", "canvas", "chat-layer"],
       },
       "session-controls": {
         type: "container",
-        props: { className: "sc-session-controls" },
+        props: {},
         children: ["brand", "chat-mode", "model-picker"],
       },
       brand: { type: "pageHeader", props: { title: "3tched", subtitle: "Operations dashboard" } },
@@ -26,7 +26,7 @@ export function createShellSpec(sections: NavSection[]): Spec {
       "model-picker": { type: "tchedRouterPicker", props: { className: null } },
       canvas: {
         type: "container",
-        props: { className: "sc-canvas" },
+        props: {},
         children: ["route-view"],
         visible: { $state: "/shell/view", neq: CHAT_VIEW },
       },

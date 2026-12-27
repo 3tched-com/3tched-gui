@@ -32,7 +32,7 @@ function chapter(id: string, label: string, summary: string, parts: Element[]): 
   const elements: Spec["elements"] = {
     root: {
       type: "container",
-      props: { className: null },
+      props: {},
       children: ["header", "reference", ...parts.map((_, i) => `section-${i}`)],
     },
     header: {

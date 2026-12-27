@@ -5,7 +5,7 @@
   let { props, children }: BaseComponentProps<InferComponentProps<ChatCatalog, "card">> = $props();
 </script>
 
-<article class={`canvas-card ${props.className ?? ""}`} data-tone={props.tone ?? "default"}>
+<article class="canvas-card" data-tone={props.tone ?? "default"}>
   {#if props.title}<h3>{props.title}</h3>{/if}
   {#if props.subtitle}<p>{props.subtitle}</p>{/if}
   {@render children?.()}

@@ -20,7 +20,7 @@
   const feed = $derived(snapshot?.plugins[props.pluginId]);
 </script>
 
-<section class={`canvas-stream ${props.className ?? ""}`} aria-label={`${props.pluginId} state`}>
+<section class="canvas-stream" aria-label={`${props.pluginId} state`}>
   <header>
     <strong>{props.pluginId}</strong>
     {#if props.member}<span>{props.member}</span>{/if}

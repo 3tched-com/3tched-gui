@@ -4,12 +4,12 @@
   import type { ChatCatalog } from "../../json-render/catalog/chat-catalog";
   import { STREAM_PLUGIN_IDS, toCatalogName } from "../../json-render/catalog/stream-plugins";
   import { pluginFeedReader } from "../plugin-feeds";
-  let { props }: BaseComponentProps<InferComponentProps<ChatCatalog, "catalogIndex">> = $props();
+  let {}: BaseComponentProps<InferComponentProps<ChatCatalog, "catalogIndex">> = $props();
   const readFeeds = pluginFeedReader();
   const snapshot = $derived(readFeeds?.());
 </script>
 
-<nav class={`canvas-catalog-index ${props.className ?? ""}`} aria-label="Catalog stream objects">
+<nav class="canvas-catalog-index" aria-label="Catalog stream objects">
   <ul>
     {#each STREAM_PLUGIN_IDS as pluginId (pluginId)}
       {@const feed = snapshot?.plugins[pluginId]}

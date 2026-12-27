@@ -144,7 +144,7 @@ export function notebookCanvasSpec(notebook: NotebookDetail): Spec {
   return validateCanvasSpec({
     root: "notebook",
     elements: {
-      notebook: { type: "container", props: { className: null }, children: ["header", "sources"] },
+      notebook: { type: "container", props: {}, children: ["header", "sources"] },
       header: { type: "notebookHeader", props: header },
       sources: { type: "notebookSourceList", props: { sources } },
     },
@@ -237,7 +237,7 @@ export function readCanvasResponse(content: string): { content: string; canvasSp
       } else {
         // Code is escaped by an existing catalog component, never executed.
         spec = validateCanvasSpec({ root: "code", elements: {
-          code: { type: "text", props: { text: block[2], className: null } },
+          code: { type: "text", props: { text: block[2] } },
         } });
       }
       canvasSpecs.push(spec);

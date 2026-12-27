@@ -10,7 +10,7 @@ export const antigravitySpec: Spec = {
   elements: {
     root: {
       type: "container",
-      props: { className: "chat-only-layout" },
+      props: {},
       children: ["chat-header", "workspace-navigation", "chat-mode", "tched-picker", "antigravity-chat"],
     },
     "chat-header": {

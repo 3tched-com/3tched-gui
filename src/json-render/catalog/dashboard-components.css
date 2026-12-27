@@ -68,7 +68,7 @@
 .canvas-banner[data-tone="danger"] { border-color: var(--red); }
 .canvas-banner[data-tone="info"], .canvas-card[data-tone="info"] { border-color: var(--blue); }
 .canvas-card h2, .canvas-card h3, .canvas-notes h3, .canvas-banner p, .canvas-card p, .canvas-notes p { margin-top: 0; }
-.canvas-grid { display: grid; min-width: 0; }
+.canvas-grid { display: grid; min-width: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .canvas-stat-card { display: flex; flex-direction: column; gap: .25rem; }
 .canvas-stat-card span, .canvas-stat-card small, .canvas-kv span, .canvas-notes dt { color: var(--muted); }
 .canvas-stat-card strong { font-size: clamp(1.4rem, 3vw, 2rem); overflow-wrap: anywhere; }

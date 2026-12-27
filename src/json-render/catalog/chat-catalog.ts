@@ -39,19 +39,14 @@ export const chatCatalog = defineCatalog(schema, {
       description: "Inline banner for backend errors or notices.",
     },
     grid: {
-      props: z.object({
-        cols: z.number().nullable().optional(),
-        gap: z.number().nullable().optional(),
-        className: z.string().nullable().optional(),
-      }),
+      props: z.object({}),
       slots: ["default"],
-      description: "Fixed-column CSS grid.",
+      description: "Fixed-column grid.",
     },
     cardEl: {
       props: z.object({
         title: z.string().nullable().optional(),
         subtitle: z.string().nullable().optional(),
-        className: z.string().nullable().optional(),
       }),
       slots: ["default"],
       description: "Titled surface card.",
@@ -61,7 +56,6 @@ export const chatCatalog = defineCatalog(schema, {
         title: z.string().nullable().optional(),
         subtitle: z.string().nullable().optional(),
         tone: tone.nullable().optional(),
-        className: z.string().nullable().optional(),
       }),
       slots: ["default"],
       description: "Bordered group used by generated JSON/schema trees.",
@@ -98,7 +92,6 @@ export const chatCatalog = defineCatalog(schema, {
     splitPane: {
       props: z.object({
         direction: z.enum(["vertical", "horizontal"]).nullable().optional(),
-        className: z.string().nullable().optional(),
       }),
       slots: ["default", "start", "end"],
       description: "Equal split of two panes, stacked or side-by-side.",
@@ -107,23 +100,18 @@ export const chatCatalog = defineCatalog(schema, {
       props: z.object({
         pluginId: z.string(),
         member: z.string().nullable().optional(),
-        className: z.string().nullable().optional(),
       }),
       slots: [],
       events: ["press", "select"] as const,
       description: "Generic live StateSync object. pluginId selects /plugins/<id>. Optional member shows one field.",
     },
     catalogIndex: {
-      props: z.object({
-        className: z.string().nullable().optional(),
-      }),
+      props: z.object({}),
       slots: [],
       description: "Index of every catalog-registered stream object.",
     },
     schemaRenderer: {
-      props: z.object({
-        className: z.string().nullable().optional(),
-      }),
+      props: z.object({}),
       slots: [],
       description: "Live schema_renderer plugin schema and committed state.",
     },
@@ -133,7 +121,7 @@ export const chatCatalog = defineCatalog(schema, {
       description: "Trusted human-only confirmation for an exact pending chat mutation; arguments and digest come from the admitted backend, never model props.",
     },
     container: {
-      props: z.object({ className: z.string().nullable() }),
+      props: z.object({}),
       slots: ["default"],
       description: "Vertical stack of children.",
     },
@@ -266,7 +254,7 @@ export const chatCatalog = defineCatalog(schema, {
       description: "Canvas heading.",
     },
     text: {
-      props: z.object({ text: z.string(), className: z.string().nullable() }),
+      props: z.object({ text: z.string() }),
       slots: [],
       description: "Canvas body text.",
     },
@@ -280,7 +268,7 @@ export const chatCatalog = defineCatalog(schema, {
       description: "Compact status marker.",
     },
     row: {
-      props: z.object({ className: z.string().nullable() }),
+      props: z.object({}),
       slots: ["default"],
       description: "Horizontal wrapping group.",
     },

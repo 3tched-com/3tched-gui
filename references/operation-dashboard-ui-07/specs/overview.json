@@ -3,9 +3,7 @@
   "elements": {
     "root": {
       "type": "container",
-      "props": {
-        "className": null
-      },
+      "props": {},
       "children": [
         "header",
         "reference",

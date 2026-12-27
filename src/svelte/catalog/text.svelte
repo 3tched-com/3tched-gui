@@ -6,4 +6,4 @@
     $props();
 </script>
 
-<p class={`canvas-copy ${props.className ?? ""}`}>{props.text}</p>
+<p class="canvas-copy">{props.text}</p>

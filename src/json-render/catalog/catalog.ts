@@ -242,14 +242,10 @@ export const appCatalog = defineCatalog(schema, {
 
     // ─────────────────────────── dashboard ───────────────────────────
     grid: {
-      props: z.object({
-        cols: z.number().nullable(),
-        gap: z.number().nullable(),
-        className: z.string().nullable(),
-      }),
+      props: z.object({}),
       slots: ["default"],
       description:
-        "Fixed-column CSS grid. Prefer autoTile for generated dashboards so the model does not pick column counts.",
+        "Fixed-column grid. Prefer autoTile for generated dashboards so the model does not pick column counts.",
     },
 
     autoTile: {
@@ -285,7 +281,6 @@ export const appCatalog = defineCatalog(schema, {
       props: z.object({
         title: z.string().nullable(),
         subtitle: z.string().nullable(),
-        className: z.string().nullable(),
       }),
       slots: ["default"],
       description: "Titled surface card.",
@@ -398,9 +393,7 @@ export const appCatalog = defineCatalog(schema, {
 
     // ────────────────────────── data primitives ──────────────────────
     container: {
-      props: z.object({
-        className: z.string().nullable(),
-      }),
+      props: z.object({}),
       slots: ["default"],
       description: "Vertical stack of children.",
     },
@@ -409,7 +402,6 @@ export const appCatalog = defineCatalog(schema, {
         title: z.string().nullable(),
         subtitle: z.string().nullable(),
         tone: tone.nullable(),
-        className: z.string().nullable(),
       }),
       slots: ["default"],
       description: "Bordered group used by generated JSON/schema trees.",
@@ -434,7 +426,6 @@ export const appCatalog = defineCatalog(schema, {
     text: {
       props: z.object({
         text: z.string(),
-        className: z.string().nullable(),
       }),
       slots: [],
       description: "Monospace body text.",
@@ -449,9 +440,7 @@ export const appCatalog = defineCatalog(schema, {
       description: "Outlined tag.",
     },
     row: {
-      props: z.object({
-        className: z.string().nullable(),
-      }),
+      props: z.object({}),
       slots: ["default"],
       description: "Horizontal wrapping row.",
     },
@@ -464,7 +453,6 @@ export const appCatalog = defineCatalog(schema, {
     splitPane: {
       props: z.object({
         direction: z.enum(["vertical", "horizontal"]).nullable(),
-        className: z.string().nullable(),
       }),
       slots: ["start", "end"],
       description: "Equal split of two panes, stacked or side-by-side.",
@@ -503,7 +491,6 @@ export const appCatalog = defineCatalog(schema, {
       props: z.object({
         pluginId: z.string(),
         member: z.string().nullable(),
-        className: z.string().nullable(),
       }),
       events: ["press", "select"],
       description:
@@ -517,9 +504,7 @@ export const appCatalog = defineCatalog(schema, {
       description: "Grid of every plugin currently present on the StateSync event stream.",
     },
     catalogIndex: {
-      props: z.object({
-        className: z.string().nullable(),
-      }),
+      props: z.object({}),
       description: "Index of every catalog-registered stream object.",
     },
     antigravityChatContainer: {

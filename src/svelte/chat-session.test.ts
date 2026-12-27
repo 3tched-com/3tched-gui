@@ -22,7 +22,7 @@ const response: ChatResponse = {
   canvasSpec: {
     root: "text",
     elements: {
-      text: { type: "text", props: { text: "A result", className: null } },
+      text: { type: "text", props: { text: "A result" } },
     },
   },
 };

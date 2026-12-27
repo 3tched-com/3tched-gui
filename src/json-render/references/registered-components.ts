@@ -187,11 +187,11 @@ export function admitUnregisteredElements(
       elements: {
         row: {
           type: "row",
-          props: { className: null },
+          props: {},
           children: ["label", ...(detail ? ["detail"] : []), "tone"],
         },
         label: { type: "heading", props: { text: label, level: 3 } },
-        ...(detail ? { detail: { type: "text", props: { text: detail, className: null } } } : {}),
+        ...(detail ? { detail: { type: "text", props: { text: detail } } } : {}),
         tone: { type: "badge", props: { text: tone, label, tone } },
       },
     };
@@ -204,7 +204,7 @@ export function admitUnregisteredElements(
     registered.push(name);
     const children = element.children ?? [];
     elements[id] = children.length
-      ? { type: "container", props: { className: null }, children: [`${id}-registered`, ...children] }
+      ? { type: "container", props: {}, children: [`${id}-registered`, ...children] }
       : { type: "catalogComponent", props: { name } };
     if (children.length) {
       elements[`${id}-registered`] = { type: "catalogComponent", props: { name } };

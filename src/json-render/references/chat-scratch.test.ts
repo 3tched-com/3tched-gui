@@ -101,7 +101,7 @@ describe("chat scratch catalog", () => {
     const spec = compileChatCanvas(JSON.stringify({
       root: "root",
       elements: {
-        root: { type: "container", props: { className: null }, children: ["panel", "panel"] },
+        root: { type: "container", props: {}, children: ["panel", "panel"] },
         panel: { type: "heading", props: { text: "Gap " + "n".repeat(500), level: 2 } },
       },
     }));
@@ -119,7 +119,7 @@ describe("chat scratch catalog", () => {
       root: "stack",
       state: { planes: [{ name: "SOUL.md" }, { name: "IDENTITY.md" }] },
       elements: {
-        stack: { type: "container", props: { className: "stack" }, repeat: { statePath: "/planes" }, children: ["card"] },
+        stack: { type: "container", props: {}, repeat: { statePath: "/planes" }, children: ["card"] },
         card: { type: "heading", props: { text: { $item: "name" }, level: 2 } },
       },
     }));

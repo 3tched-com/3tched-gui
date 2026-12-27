@@ -102,7 +102,7 @@ describe("post-login interface lifecycle", () => {
     const runtime = setup(() => pending.promise);
     const loading = runtime.loadInterface();
     const latest = {
-      root: "latest", elements: { latest: { type: "text", props: { text: "User result", className: null } } },
+      root: "latest", elements: { latest: { type: "text", props: { text: "User result" } } },
     };
     runtime.setCanvas(latest);
     pending.resolve(result);

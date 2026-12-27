@@ -15,7 +15,7 @@ import {
 
 const spec = {
   root: "page",
-  elements: { page: { type: "text", props: { text: "hi", className: null } } },
+  elements: { page: { type: "text", props: { text: "hi" } } },
 };
 
 const source: SuggestionSummary = {

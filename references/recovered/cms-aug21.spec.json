@@ -3,9 +3,7 @@
   "elements": {
     "cms-module": {
       "type": "container",
-      "props": {
-        "className": "schema-controlled-cms-module"
-      },
+      "props": {},
       "children": [
         "cms-header",
         "mount-banner",
@@ -35,11 +33,7 @@
     },
     "metrics-grid": {
       "type": "grid",
-      "props": {
-        "cols": 4,
-        "gap": 16,
-        "className": "cms-metrics"
-      },
+      "props": {},
       "children": [
         "metric-content-types",
         "metric-entries",
@@ -98,8 +92,7 @@
     "control-split": {
       "type": "splitPane",
       "props": {
-        "direction": "horizontal",
-        "className": "cms-control-plane"
+        "direction": "horizontal"
       },
       "children": [
         "schema-control-card",
@@ -118,9 +111,7 @@
     },
     "schema-live-object": {
       "type": "schemaRenderer",
-      "props": {
-        "className": "cms-schema-live-state"
-      },
+      "props": {},
       "children": []
     },
     "cms-contract-card": {
@@ -169,11 +160,7 @@
     },
     "workspace-grid": {
       "type": "grid",
-      "props": {
-        "cols": 3,
-        "gap": 18,
-        "className": "cms-editorial-grid"
-      },
+      "props": {},
       "children": [
         "content-types-column",
         "entries-column",
@@ -182,9 +169,7 @@
     },
     "content-type-status-row": {
       "type": "row",
-      "props": {
-        "className": "content-type-status"
-      },
+      "props": {},
       "children": [
         "content-type-status",
         "content-type-version"
@@ -252,9 +237,7 @@
     },
     "content-types-repeat": {
       "type": "container",
-      "props": {
-        "className": "content-type-list"
-      },
+      "props": {},
       "repeat": {
         "statePath": "/contentTypes",
         "key": "id"
@@ -275,9 +258,7 @@
     },
     "entry-status-row": {
       "type": "row",
-      "props": {
-        "className": "entry-status"
-      },
+      "props": {},
       "children": [
         "entry-status",
         "entry-type"
@@ -343,8 +324,7 @@
       "props": {
         "text": {
           "$item": "excerpt"
-        },
-        "className": "entry-excerpt"
+        }
       },
       "children": []
     },
@@ -371,9 +351,7 @@
     },
     "entries-repeat": {
       "type": "container",
-      "props": {
-        "className": "cms-entry-list"
-      },
+      "props": {},
       "repeat": {
         "statePath": "/entries",
         "key": "id"
@@ -409,8 +387,7 @@
       "props": {
         "text": {
           "$item": "description"
-        },
-        "className": "pipeline-stage-description"
+        }
       },
       "children": []
     },
@@ -434,9 +411,7 @@
     },
     "pipeline-repeat": {
       "type": "container",
-      "props": {
-        "className": "publishing-pipeline"
-      },
+      "props": {},
       "repeat": {
         "statePath": "/publishingPipeline",
         "key": "id"
@@ -458,8 +433,7 @@
     "governance-split": {
       "type": "splitPane",
       "props": {
-        "direction": "horizontal",
-        "className": "cms-governance"
+        "direction": "horizontal"
       },
       "children": [
         "schema-registry-card",
@@ -479,8 +453,7 @@
     "schema-registry-stream": {
       "type": "streamObject",
       "props": {
-        "pluginId": "schema_renderer",
-        "className": "cms-schema-registry"
+        "pluginId": "schema_renderer"
       },
       "children": []
     },
@@ -496,9 +469,7 @@
     },
     "component-catalog-index": {
       "type": "catalogIndex",
-      "props": {
-        "className": "cms-component-catalog"
-      },
+      "props": {},
       "children": []
     }
   },

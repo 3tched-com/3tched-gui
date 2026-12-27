@@ -108,7 +108,6 @@ function buildCanvasSpec(message: string, route: RouteSelection): Spec {
         type: "text",
         props: {
           text: summary,
-          className: "canvas-emphasis",
         },
       },
       "route-tile": {
@@ -150,7 +149,7 @@ function buildCanvasSpec(message: string, route: RouteSelection): Spec {
       },
       "contract-badges": {
         type: "row",
-        props: { className: null },
+        props: {},
         children: ["runtime-badge", "catalog-badge"],
       },
       "runtime-badge": {
@@ -179,7 +178,6 @@ function buildCanvasSpec(message: string, route: RouteSelection): Spec {
         type: "text",
         props: {
           text: "Messages are stored in the Json Render state tree and repeated into the live thread.",
-          className: null,
         },
       },
       "handoff-tile": {
@@ -200,7 +198,6 @@ function buildCanvasSpec(message: string, route: RouteSelection): Spec {
         type: "text",
         props: {
           text: "A remote ChatAdapter can replace this sample with streamed, validated specs.",
-          className: null,
         },
       },
       "signal-tile": {

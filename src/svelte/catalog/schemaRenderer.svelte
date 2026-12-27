@@ -4,14 +4,14 @@
   import type { ChatCatalog } from "../../json-render/catalog/chat-catalog";
   import { pluginStateBindings } from "../../grpc/plugin-feeds";
   import { pluginFeedReader } from "../plugin-feeds";
-  let { props }: BaseComponentProps<InferComponentProps<ChatCatalog, "schemaRenderer">> = $props();
+  let {}: BaseComponentProps<InferComponentProps<ChatCatalog, "schemaRenderer">> = $props();
   const readFeeds = pluginFeedReader();
   const snapshot = $derived(readFeeds?.());
   const feed = $derived(snapshot?.plugins.schema_renderer);
   const state = $derived(snapshot ? pluginStateBindings(snapshot).schema_renderer : undefined);
 </script>
 
-<section class={`canvas-schema-renderer ${props.className ?? ""}`} aria-label="Schema renderer">
+<section class="canvas-schema-renderer" aria-label="Schema renderer">
   <header>
     <strong>schema_renderer</strong>
     <small>{feed?.stateStatus ?? snapshot?.status.state ?? "unavailable"}</small>

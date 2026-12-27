@@ -6,6 +6,6 @@
   const direction = $derived(props.direction ?? "horizontal");
 </script>
 
-<div class={`canvas-split canvas-split--${direction} ${props.className ?? ""}`}>
+<div class={`canvas-split canvas-split--${direction}`}>
   {@render children?.()}
 </div>

@@ -145,6 +145,8 @@
 
 <svelte:head><title>{title(match)} · 3tched</title></svelte:head>
 
-<JsonUIProvider {store} handlers={{ generateView }}>
-  <Renderer {spec} registry={chatRegistry} />
-</JsonUIProvider>
+<div class="sc-shell">
+  <JsonUIProvider {store} handlers={{ generateView }}>
+    <Renderer {spec} registry={chatRegistry} />
+  </JsonUIProvider>
+</div>

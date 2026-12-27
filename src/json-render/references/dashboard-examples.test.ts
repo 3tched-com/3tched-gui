@@ -43,7 +43,7 @@ describe("dashboard references", () => {
     const notebookSpec = {
       root: "notebook",
       elements: {
-        notebook: { type: "container", props: { className: null }, children: ["header", "sources"] },
+        notebook: { type: "container", props: {}, children: ["header", "sources"] },
         header: { type: "notebookHeader", props: { title: "Field notes", sourceCount: 1, url: "https://notebooklm.google.com/nb-1" } },
         sources: { type: "notebookSourceList", props: { sources: [{ id: "src-1", title: "Site survey" }] } },
       },
@@ -81,6 +81,6 @@ describe("dashboard references", () => {
   it("rejects cyclic, missing, shared and unreachable children", () => {
     for (const children of [["notice"], ["missing"]]) expect(() => validateCanvasSpec({ root: "notice", elements: { notice: { ...sample.elements.notice, children } } })).toThrow();
     expect(() => validateCanvasSpec({ root: "notice", elements: { ...sample.elements, extra: sample.elements.notice } })).toThrow();
-    expect(() => validateCanvasSpec({ root: "root", elements: { root: { type: "container", props: { className: null }, children: ["notice", "notice"] }, ...sample.elements } })).toThrow();
+    expect(() => validateCanvasSpec({ root: "root", elements: { root: { type: "container", props: {}, children: ["notice", "notice"] }, ...sample.elements } })).toThrow();
   });
 });

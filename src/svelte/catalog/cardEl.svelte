@@ -5,7 +5,7 @@
   let { props, children }: BaseComponentProps<InferComponentProps<ChatCatalog, "cardEl">> = $props();
 </script>
 
-<section class={`canvas-card ${props.className ?? ""}`}>
+<section class="canvas-card">
   {#if props.title}<h2>{props.title}</h2>{/if}
   {#if props.subtitle}<p>{props.subtitle}</p>{/if}
   {@render children?.()}

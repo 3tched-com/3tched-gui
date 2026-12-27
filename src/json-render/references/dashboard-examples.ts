@@ -65,7 +65,7 @@ export const dashboardReferences = manifest.menu_items.map(item => {
   const parts = item.placeholder ? [status("Coming Soon in the source", "This menu item had no page implementation to extract.", "warning")] : examples[item.id];
   if (!parts) throw new Error(`Missing reference composition: ${item.id}`);
   const elements: Spec["elements"] = {
-    root: { type: "container", props: { className: null }, children: ["header", "reference", ...parts.map((_, i) => `section-${i}`)] },
+    root: { type: "container", props: {}, children: ["header", "reference", ...parts.map((_, i) => `section-${i}`)] },
     header: { type: "pageHeader", props: { title: item.label, subtitle: `${item.section} · static UI reference` } },
     reference: status("Static reference", "Illustrative data only. Layout adapted from operation-dashboard-ui-07; no live state or operational actions."),
   };

@@ -65,12 +65,12 @@ AVAILABLE COMPONENTS (23):
 - dashboardTopology: { title: string, nodes: Array<{ id: string, label: string, detail?: string, x: number, y: number }>, edges: Array<{ from: string, to: string, label?: string }> } - Static topology with an accessible node and edge list.
 - notebookHeader: { title: string, sourceCount: number, url?: string, emoji?: string } - Selected notebook title, source count, and URL. Static props only.
 - notebookSourceList: { sources: Array<{ id: string, title: string }> } - Read-only list of a notebook's sources. Static props only.
-- container: { className?: string } - Vertical stack of children. [accepts children]
+- container: {} - Vertical stack of children. [accepts children]
 - pageHeader: { title: string, subtitle?: string } - Compact page title and runtime subtitle.
 - heading: { text: string, level?: 1 | 2 | 3 } - Canvas heading.
-- text: { text: string, className?: string } - Canvas body text.
+- text: { text: string } - Canvas body text.
 - badge: { text?: string, label?: string, tone?: "default" | "ok" | "warn" | "danger" | "info" } - Compact status marker.
-- row: { className?: string } - Horizontal wrapping group. [accepts children]
+- row: {} - Horizontal wrapping group. [accepts children]
 - stat: { label: string, value: string, unit?: string, trend?: "up" | "down" | "flat" } - Compact Canvas metric.
 
 AVAILABLE ACTIONS:

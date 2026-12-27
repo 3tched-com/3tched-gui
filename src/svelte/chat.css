@@ -133,17 +133,18 @@ body { margin: 0; }
 .sc-connect-pane .door-resolving { margin: auto 0; }
 /* One application spec: navigation, session controls, selected view, and chat. */
 .sc-body > .sc-shell { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 0; }
-.sc-shell > .sc-canvas { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.sc-shell > .sc-menubar-nav { flex-shrink: 0; position: relative; z-index: 20; border-bottom: 1px solid var(--sc-line); }
-.sc-session-controls { flex-shrink: 0; max-height: 30dvh; overflow: auto; padding: 12px 24px; border-bottom: 1px solid var(--sc-line); gap: 8px; }
-.sc-session-controls .page-header h1 { margin: 0; font-size: 18px; }
-.sc-session-controls .page-header p { margin: 0; color: var(--sc-muted); font-size: 12px; }
-.sc-session-controls .mode-strip, .sc-session-controls .routing-strip { margin: 0; }
-.sc-page { gap: 16px; }
+.sc-shell > .catalog-stack { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 0; }
+.sc-shell .catalog-stack > .catalog-stack { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.sc-shell .sc-menubar-nav { flex-shrink: 0; position: relative; z-index: 20; border-bottom: 1px solid var(--sc-line); }
+.sc-shell .catalog-stack > .catalog-stack:has(> .page-header) { flex-shrink: 0; max-height: 30dvh; overflow: auto; padding: 12px 24px; border-bottom: 1px solid var(--sc-line); gap: 8px; }
+.sc-shell .catalog-stack > .catalog-stack:has(> .page-header) .page-header h1 { margin: 0; font-size: 18px; }
+.sc-shell .catalog-stack > .catalog-stack:has(> .page-header) .page-header p { margin: 0; color: var(--sc-muted); font-size: 12px; }
+.sc-shell .catalog-stack > .catalog-stack:has(> .page-header) .mode-strip, .sc-shell .catalog-stack > .catalog-stack:has(> .page-header) .routing-strip { margin: 0; }
+.sc-route-view > .catalog-stack { gap: 16px; }
 .sc-catalog-component { margin: 0; }
-.sc-page .page-header h1 { margin: 0; font-size: 22px; letter-spacing: -.4px; }
-.sc-page .page-header p { margin: 4px 0 0; color: var(--sc-muted); }
-.sc-shell > .sc-region { grid-area: menu; position: relative; z-index: 20; border-bottom: 1px solid var(--sc-line); display: flex; align-items: stretch; }
+.sc-route-view .page-header h1 { margin: 0; font-size: 22px; letter-spacing: -.4px; }
+.sc-route-view .page-header p { margin: 4px 0 0; color: var(--sc-muted); }
+.sc-shell .sc-region { grid-area: menu; position: relative; z-index: 20; border-bottom: 1px solid var(--sc-line); display: flex; align-items: stretch; }
 .sc-region-toggle { flex-shrink: 0; margin: 8px; padding: 6px 8px; background: #242428; color: #e4e4e7; border: 1px solid var(--sc-line); border-radius: 6px; font-size: 12px; }
 .sc-region > div { flex: 1; min-width: 0; }
 .sc-region--collapsed { border-bottom: 0; }
@@ -163,8 +164,8 @@ body { margin: 0; }
 .sc-menu-item[aria-disabled="true"] { color: var(--sc-muted); opacity: .6; cursor: default; }
 .sc-menu-wip { font-size: 10px; border: 1px solid #a16207; border-radius: 4px; padding: 0 4px; color: #fbbf24; }
 .sc-chat-layer { display: flex; flex-direction: column; min-height: 0; background: var(--sc-bg); border-top: 1px solid var(--sc-line); }
-.sc-shell > .sc-chat-layer--docked:not(.sc-chat-layer--collapsed) { flex: 0 1 34%; min-height: 180px; max-height: 42%; }
-.sc-shell > .sc-chat-layer:not(.sc-chat-layer--docked) { flex: 1 1 auto; max-height: none; border-top: 0; }
+.sc-shell .sc-chat-layer--docked:not(.sc-chat-layer--collapsed) { flex: 0 1 34%; min-height: 180px; max-height: 42%; }
+.sc-shell .sc-chat-layer:not(.sc-chat-layer--docked) { flex: 1 1 auto; max-height: none; border-top: 0; }
 .sc-chat-body { flex: 1; min-height: 0; display: flex; }
 .sc-chat-toggle { flex-shrink: 0; margin: 8px; padding: 6px 8px; background: #242428; color: #e4e4e7; border: 1px solid var(--sc-line); border-radius: 6px; font-size: 12px; }
 /* The purpose-drawn chatbot docks as a left panel; its handle sits on the
@@ -180,7 +181,7 @@ body { margin: 0; }
 @media (max-width: 760px) {
   .sc-menubar-nav { padding: 0 8px; }
   .sc-route-view { padding: 12px 16px; }
-  .sc-shell > .sc-chat-layer--docked:not(.sc-chat-layer--collapsed) { max-height: 45%; }
+  .sc-shell .sc-chat-layer--docked:not(.sc-chat-layer--collapsed) { max-height: 45%; }
   .sc-header { padding: 12px 16px; min-height: 60px; gap: 8px; }
   .sc-brand, .sc-header-actions { gap: 6px; }
   .sc-brand h1 { font-size: 17px; }

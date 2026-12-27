@@ -16,7 +16,7 @@ it("binds a remote startup result into the existing page canvas after context re
     effective_capabilities: [], allowed_agents: [], selected_agent: null,
   };
   const spec = { root: "loaded", elements: {
-    loaded: { type: "text", props: { text: "Remote fixture view loaded", className: null } },
+    loaded: { type: "text", props: { text: "Remote fixture view loaded" } },
   } };
   const adapter = {
     ...createLocalChatAdapter(0), kind: "remote",

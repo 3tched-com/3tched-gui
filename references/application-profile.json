@@ -9,9 +9,7 @@
     {
       "name": "dashboardPanel",
       "description": "Reusable titled dashboard panel for spec-composed content.",
-      "slots": [
-        "default"
-      ],
+      "slots": ["default"],
       "props_schema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -35,9 +33,7 @@
             ]
           }
         },
-        "required": [
-          "title"
-        ],
+        "required": ["title"],
         "additionalProperties": false
       },
       "events": []
@@ -45,9 +41,7 @@
     {
       "name": "dashboardDisclosure",
       "description": "Expandable details region for static reference content.",
-      "slots": [
-        "default"
-      ],
+      "slots": ["default"],
       "props_schema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
@@ -64,9 +58,7 @@
             "type": "boolean"
           }
         },
-        "required": [
-          "title"
-        ],
+        "required": ["title"],
         "additionalProperties": false
       },
       "events": []
@@ -102,10 +94,7 @@
             ]
           }
         },
-        "required": [
-          "label",
-          "value"
-        ],
+        "required": ["label", "value"],
         "additionalProperties": false
       },
       "events": []
@@ -137,16 +126,11 @@
                   "maxLength": 20000
                 }
               },
-              "required": [
-                "label",
-                "value"
-              ]
+              "required": ["label", "value"]
             }
           }
         },
-        "required": [
-          "rows"
-        ],
+        "required": ["rows"],
         "additionalProperties": false
       },
       "events": []
@@ -179,10 +163,7 @@
                   "maxLength": 400
                 }
               },
-              "required": [
-                "id",
-                "label"
-              ]
+              "required": ["id", "label"]
             }
           },
           "rows": {
@@ -204,10 +185,7 @@
                   }
                 }
               },
-              "required": [
-                "id",
-                "cells"
-              ]
+              "required": ["id", "cells"]
             }
           },
           "emptyLabel": {
@@ -215,11 +193,7 @@
             "maxLength": 400
           }
         },
-        "required": [
-          "caption",
-          "columns",
-          "rows"
-        ],
+        "required": ["caption", "columns", "rows"],
         "additionalProperties": false
       },
       "events": []
@@ -260,18 +234,11 @@
                   "maxLength": 20000
                 }
               },
-              "required": [
-                "id",
-                "label",
-                "content"
-              ]
+              "required": ["id", "label", "content"]
             }
           }
         },
-        "required": [
-          "label",
-          "tabs"
-        ],
+        "required": ["label", "tabs"],
         "additionalProperties": false
       },
       "events": []
@@ -333,18 +300,11 @@
                   "maxLength": 400
                 }
               },
-              "required": [
-                "id",
-                "label",
-                "type"
-              ]
+              "required": ["id", "label", "type"]
             }
           }
         },
-        "required": [
-          "title",
-          "fields"
-        ],
+        "required": ["title", "fields"],
         "additionalProperties": false
       },
       "events": []
@@ -371,10 +331,7 @@
             "maxLength": 400
           }
         },
-        "required": [
-          "label",
-          "value"
-        ],
+        "required": ["label", "value"],
         "additionalProperties": false
       },
       "events": []
@@ -407,17 +364,11 @@
                   "maximum": 100
                 }
               },
-              "required": [
-                "label",
-                "value"
-              ]
+              "required": ["label", "value"]
             }
           }
         },
-        "required": [
-          "title",
-          "bars"
-        ],
+        "required": ["title", "bars"],
         "additionalProperties": false
       },
       "events": []
@@ -463,17 +414,11 @@
                   ]
                 }
               },
-              "required": [
-                "time",
-                "title"
-              ]
+              "required": ["time", "title"]
             }
           }
         },
-        "required": [
-          "title",
-          "entries"
-        ],
+        "required": ["title", "entries"],
         "additionalProperties": false
       },
       "events": []
@@ -505,10 +450,7 @@
             ]
           }
         },
-        "required": [
-          "label",
-          "tone"
-        ],
+        "required": ["label", "tone"],
         "additionalProperties": false
       },
       "events": []
@@ -534,10 +476,7 @@
             "maxLength": 20000
           }
         },
-        "required": [
-          "title",
-          "code"
-        ],
+        "required": ["title", "code"],
         "additionalProperties": false
       },
       "events": []
@@ -674,58 +613,39 @@
                                                             }
                                                           }
                                                         },
-                                                        "required": [
-                                                          "label"
-                                                        ]
+                                                        "required": ["label"]
                                                       }
                                                     }
                                                   },
-                                                  "required": [
-                                                    "label"
-                                                  ]
+                                                  "required": ["label"]
                                                 }
                                               }
                                             },
-                                            "required": [
-                                              "label"
-                                            ]
+                                            "required": ["label"]
                                           }
                                         }
                                       },
-                                      "required": [
-                                        "label"
-                                      ]
+                                      "required": ["label"]
                                     }
                                   }
                                 },
-                                "required": [
-                                  "label"
-                                ]
+                                "required": ["label"]
                               }
                             }
                           },
-                          "required": [
-                            "label"
-                          ]
+                          "required": ["label"]
                         }
                       }
                     },
-                    "required": [
-                      "label"
-                    ]
+                    "required": ["label"]
                   }
                 }
               },
-              "required": [
-                "label"
-              ]
+              "required": ["label"]
             }
           }
         },
-        "required": [
-          "title",
-          "nodes"
-        ],
+        "required": ["title", "nodes"],
         "additionalProperties": false
       },
       "events": []
@@ -771,12 +691,7 @@
                   "maximum": 100
                 }
               },
-              "required": [
-                "id",
-                "label",
-                "x",
-                "y"
-              ]
+              "required": ["id", "label", "x", "y"]
             }
           },
           "edges": {
@@ -798,18 +713,11 @@
                   "maxLength": 400
                 }
               },
-              "required": [
-                "from",
-                "to"
-              ]
+              "required": ["from", "to"]
             }
           }
         },
-        "required": [
-          "title",
-          "nodes",
-          "edges"
-        ],
+        "required": ["title", "nodes", "edges"],
         "additionalProperties": false
       },
       "events": []
@@ -840,10 +748,7 @@
             "maxLength": 400
           }
         },
-        "required": [
-          "title",
-          "sourceCount"
-        ],
+        "required": ["title", "sourceCount"],
         "additionalProperties": false
       },
       "events": []
@@ -871,16 +776,11 @@
                   "maxLength": 400
                 }
               },
-              "required": [
-                "id",
-                "title"
-              ]
+              "required": ["id", "title"]
             }
           }
         },
-        "required": [
-          "sources"
-        ],
+        "required": ["sources"],
         "additionalProperties": false
       },
       "events": []
@@ -888,27 +788,12 @@
     {
       "name": "container",
       "description": "Vertical stack of children.",
-      "slots": [
-        "default"
-      ],
+      "slots": ["default"],
       "props_schema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
-        "properties": {
-          "className": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "className"
-        ],
+        "properties": {},
+        "required": [],
         "additionalProperties": false
       },
       "events": []
@@ -935,10 +820,7 @@
             ]
           }
         },
-        "required": [
-          "title",
-          "subtitle"
-        ],
+        "required": ["title", "subtitle"],
         "additionalProperties": false
       },
       "events": []
@@ -978,10 +860,7 @@
             ]
           }
         },
-        "required": [
-          "text",
-          "level"
-        ],
+        "required": ["text", "level"],
         "additionalProperties": false
       },
       "events": []
@@ -996,22 +875,9 @@
         "properties": {
           "text": {
             "type": "string"
-          },
-          "className": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
           }
         },
-        "required": [
-          "text",
-          "className"
-        ],
+        "required": ["text"],
         "additionalProperties": false
       },
       "events": []
@@ -1062,11 +928,7 @@
             ]
           }
         },
-        "required": [
-          "text",
-          "label",
-          "tone"
-        ],
+        "required": ["text", "label", "tone"],
         "additionalProperties": false
       },
       "events": []
@@ -1074,27 +936,12 @@
     {
       "name": "row",
       "description": "Horizontal wrapping group.",
-      "slots": [
-        "default"
-      ],
+      "slots": ["default"],
       "props_schema": {
         "$schema": "http://json-schema.org/draft-07/schema#",
         "type": "object",
-        "properties": {
-          "className": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "className"
-        ],
+        "properties": {},
+        "required": [],
         "additionalProperties": false
       },
       "events": []
@@ -1127,11 +974,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "enum": [
-                  "up",
-                  "down",
-                  "flat"
-                ]
+                "enum": ["up", "down", "flat"]
               },
               {
                 "type": "null"
@@ -1139,12 +982,7 @@
             ]
           }
         },
-        "required": [
-          "label",
-          "value",
-          "unit",
-          "trend"
-        ],
+        "required": ["label", "value", "unit", "trend"],
         "additionalProperties": false
       },
       "events": []
@@ -1153,19 +991,13 @@
       "name": "applicationOverlay",
       "description": "Collapsible chat or model-selection overlay whose generated children declare every input and action. No hidden imperative controls.",
       "slots": ["default"],
-      "events": [
-        "open",
-        "close"
-      ],
+      "events": ["open", "close"],
       "props_schema": {
         "type": "object",
         "properties": {
           "panel": {
             "type": "string",
-            "enum": [
-              "chat",
-              "models"
-            ]
+            "enum": ["chat", "models"]
           },
           "title": {
             "type": "string",
@@ -1176,15 +1008,11 @@
             "type": "boolean"
           }
         },
-        "required": [
-          "panel",
-          "title",
-          "collapsed"
-        ],
+        "required": ["panel", "title", "collapsed"],
         "additionalProperties": false
       }
-    }
-    ,{
+    },
+    {
       "name": "applicationInput",
       "description": "Accessible string input bound to application state.",
       "slots": [],
@@ -1193,8 +1021,13 @@
       "props_schema": {
         "type": "object",
         "properties": {
-          "label": {"type": "string", "minLength": 1},
-          "value": {"type": "string"}
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "value": {
+            "type": "string"
+          }
         },
         "required": ["label", "value"],
         "additionalProperties": false
@@ -1207,28 +1040,58 @@
       "events": ["press"],
       "props_schema": {
         "type": "object",
-        "properties": {"label": {"type": "string", "minLength": 1}},
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
         "required": ["label"],
         "additionalProperties": false
       }
-    }
-    ,{
+    },
+    {
       "name": "applicationSelect",
       "description": "Generated provider/model or other selection. Options are current application state; selection changes emit a declared event and never change routing implicitly.",
       "slots": [],
       "events": ["change"],
       "required_bindings": ["value"],
-      "string_item_fields": {"options": ["valueField", "labelField"]},
+      "string_item_fields": {
+        "options": ["valueField", "labelField"]
+      },
       "props_schema": {
         "type": "object",
         "properties": {
-          "label": {"type": "string", "minLength": 1},
-          "value": {"type": "string"},
-          "options": {"type": "array", "maxItems": 4096, "items": {"type": "object"}},
-          "valueField": {"type": "string", "minLength": 1},
-          "labelField": {"type": "string", "minLength": 1}
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "value": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "maxItems": 4096,
+            "items": {
+              "type": "object"
+            }
+          },
+          "valueField": {
+            "type": "string",
+            "minLength": 1
+          },
+          "labelField": {
+            "type": "string",
+            "minLength": 1
+          }
         },
-        "required": ["label", "value", "options", "valueField", "labelField"],
+        "required": [
+          "label",
+          "value",
+          "options",
+          "valueField",
+          "labelField"
+        ],
         "additionalProperties": false
       }
     }
@@ -1246,24 +1109,36 @@
           },
           "value": {}
         },
-        "required": [
-          "statePath",
-          "value"
-        ],
+        "required": ["statePath", "value"],
         "additionalProperties": false
       }
-    }
-    ,{
+    },
+    {
       "name": "invokePlugin",
       "description": "Invoke one manifest-pinned plugin method through the existing authenticated door. Target schema supplies argument types; the backend enforces its exact grant. Never retry an uncertain mutation.",
       "params_schema": {
         "type": "object",
         "properties": {
-          "plugin": {"type": "string", "minLength": 1},
-          "method": {"type": "string", "minLength": 1},
-          "capability": {"type": "string", "minLength": 1},
-          "arguments": {"type": "object"},
-          "resultStatePath": {"type": "string", "pattern": "^/", "maxLength": 1024}
+          "plugin": {
+            "type": "string",
+            "minLength": 1
+          },
+          "method": {
+            "type": "string",
+            "minLength": 1
+          },
+          "capability": {
+            "type": "string",
+            "minLength": 1
+          },
+          "arguments": {
+            "type": "object"
+          },
+          "resultStatePath": {
+            "type": "string",
+            "pattern": "^/",
+            "maxLength": 1024
+          }
         },
         "required": ["plugin", "method", "capability", "arguments"],
         "additionalProperties": false

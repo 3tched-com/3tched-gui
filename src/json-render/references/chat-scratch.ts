@@ -85,7 +85,7 @@ function clipStrings(value: unknown, max: number): unknown {
   return next;
 }
 
-function asText(type: string, props: unknown): { type: "text"; props: { text: string; className: null } } {
+function asText(type: string, props: unknown): { type: "text"; props: { text: string } } {
   const lines = [type];
   if (isRecord(props)) {
     for (const [key, value] of Object.entries(props)) {
@@ -93,7 +93,7 @@ function asText(type: string, props: unknown): { type: "text"; props: { text: st
       if (text) lines.push(`${key}: ${text}`);
     }
   }
-  return { type: "text", props: { text: lines.join("\n").slice(0, 4_000), className: null } };
+  return { type: "text", props: { text: lines.join("\n").slice(0, 4_000) } };
 }
 
 function prepareProps(type: string, props: unknown): Record<string, unknown> | null {
@@ -181,7 +181,7 @@ export function compileChatCanvas(source: string): Spec {
     }
     const tops = Object.keys(elements).filter((id) => !referenced.has(id));
     root = "chat-canvas";
-    elements[root] = { type: "container", props: { className: null }, children: tops };
+    elements[root] = { type: "container", props: {}, children: tops };
   }
 
   const built: Record<string, { type: string; props: Record<string, unknown>; children?: string[] }> = Object.create(null);
@@ -202,7 +202,7 @@ export function compileChatCanvas(source: string): Spec {
       nextId = `${base}-${n}`.slice(0, 80);
       childSuffix = `${suffix}-${n}`;
     }
-    built[nextId] = { type: "container", props: { className: null } };
+    built[nextId] = { type: "container", props: {} };
     const repeatPath = isRecord(sourceElement.repeat) && typeof sourceElement.repeat.statePath === "string"
       ? sourceElement.repeat.statePath
       : null;
