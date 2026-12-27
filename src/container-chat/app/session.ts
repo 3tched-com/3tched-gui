@@ -6,6 +6,7 @@ import { parseSurface, type PickerSurface } from '../shell/picker';
 import { parseSealComment, parseSeals, parseSealsSurface, type SealComment, type SealsPage } from '../shell/seals';
 import { parseLivelog, parseLivelogSurface, type LivelogPage } from '../shell/livelog';
 import { parseRoutingSurface, routingReader } from '../shell/routing';
+import { parseGrantSurface } from '../shell/grants';
 import { permittedServices, type AdminService, type ServiceAction } from '../shell/services';
 import { disableChange, parseAccess, type NativeAccess } from '../shell/nativeAccess';
 import {
@@ -186,6 +187,7 @@ export class Session {
     this.sealsSurfaceBox.set(false);
     this.livelogSurfaceBox.set(false);
     this.routingSurfaceBox.set(false);
+    this.grantSurfaceBox.set(false);
   }
   status: SessionStatus = 'disconnected';
   private reducer = new FeedReducer();
@@ -210,6 +212,8 @@ export class Session {
   private routingSurfaceBox = writable(false);
   /** True once the pinned threetched blob declares the routing surface. */
   readonly routingSurface = readonly(this.routingSurfaceBox);
+  private grantSurfaceBox = writable(false);
+  readonly grantSurface = readonly(this.grantSurfaceBox);
   private desktopLinkBox = writable<DesktopLink | null>(null);
   private manualClose = false;
   private desktopVisible = false;
@@ -553,7 +557,7 @@ export class Session {
     await this.acquireCallSlot();
     try {
       signal?.throwIfAborted();
-      if ((plugin === 'project' || plugin === 'threetched') && generation !== this.generation) {
+      if ((plugin === 'project' || plugin === 'threetched' || plugin === 'elevation') && generation !== this.generation) {
         throw new Error('Chat picker changed before dispatch.');
       }
       return await this.door.callMethod(plugin, method, args);
@@ -645,6 +649,7 @@ export class Session {
               this.sealsSurfaceBox.set(parseSealsSurface(f.value));
               this.livelogSurfaceBox.set(parseLivelogSurface(f.value));
               this.routingSurfaceBox.set(parseRoutingSurface(f.value));
+              this.grantSurfaceBox.set(parseGrantSurface(f.value));
             }
           } else if (f.kind === 'heartbeat' && !received) {
             clearTimeout(deadline);

@@ -9,6 +9,7 @@
   import SealsPanel from './SealsPanel.svelte';
   import LiveLogPanel from './LiveLogPanel.svelte';
   import RoutingPanel from './RoutingPanel.svelte';
+  import GrantAdmin from './GrantAdmin.svelte';
   import { setRoutingReader } from './routing';
   import ConfirmationShell from './ConfirmationShell.svelte';
   import ServiceAdmin from './ServiceAdmin.svelte';
@@ -43,6 +44,10 @@
       props: z.strictObject({}),
       description: 'Live log of the Snowball ledger: every entry, agents\' handoffs as they work, and host procfs readings.'
     },
+    GrantAdmin: {
+      props: z.strictObject({}),
+      description: 'Review direct and inherited capabilities and confirm a single administrative grant change.'
+    },
     RoutingPanel: {
       props: z.strictObject({}),
       description: 'Recorded routing decisions with the schema tags and policies behind them, read from the sealed routing methods.'
@@ -64,7 +69,7 @@
       description: 'List the native media players the caller may see and send only their permitted, typed actions.'
     }
   }, actions: {} });
-  const { registry } = defineRegistry(hostCatalog, { components: { DesktopProvisioning, DesktopSettings, DesktopFrame, GalleryControls, SealsPanel, LiveLogPanel, RoutingPanel, ConfirmationShell, ServiceAdmin, NativeAccess, NativePlayers } });
+  const { registry } = defineRegistry(hostCatalog, { components: { DesktopProvisioning, DesktopSettings, DesktopFrame, GalleryControls, SealsPanel, LiveLogPanel, RoutingPanel, GrantAdmin, ConfirmationShell, ServiceAdmin, NativeAccess, NativePlayers } });
 </script>
 
 <script lang="ts">
@@ -116,8 +121,9 @@
   const sealsSurface = $derived(session?.sealsSurface);
   const livelogSurface = $derived(session?.livelogSurface);
   const routingSurface = $derived(session?.routingSurface);
+  const grantSurface = $derived(session?.grantSurface);
   // The sealed surface shown in place of the canvas and gallery, if any.
-  let surfaceView = $state<'seals' | 'livelog' | 'routing' | null>(null);
+  let surfaceView = $state<'seals' | 'livelog' | 'routing' | 'grants' | null>(null);
   let ownedLink = $state<DesktopLink | null>(null);
   const background = createStateStore({ view: 'Desktop' });
   let preferDesktop = $state(true);
@@ -357,7 +363,7 @@
             } }} />
           </JsonUIProvider>
         {/if}
-        {#if $sealsSurface || $livelogSurface || $routingSurface}
+        {#if $sealsSurface || $livelogSurface || $routingSurface || $grantSurface}
           <nav class="gallery-switch" aria-label="View">
             <button type="button" aria-pressed={!surfaceView} onclick={() => (surfaceView = null)}>Gallery</button>
             {#if $sealsSurface}
@@ -365,6 +371,9 @@
             {/if}
             {#if $livelogSurface}
               <button type="button" aria-pressed={surfaceView === 'livelog'} onclick={() => (surfaceView = 'livelog')}>Live log</button>
+            {/if}
+            {#if $grantSurface}
+              <button type="button" aria-pressed={surfaceView === 'grants'} onclick={() => (surfaceView = 'grants')}>Grants & capabilities</button>
             {/if}
             {#if $routingSurface}
               <button type="button" aria-pressed={surfaceView === 'routing'} onclick={() => (surfaceView = 'routing')}>Routing</button>
@@ -383,6 +392,14 @@
               livelog: { type: 'LiveLogPanel', props: {} }
             } }} />
           </JsonUIProvider>
+        {:else if $grantSurface && surfaceView === 'grants'}
+          {#key session}
+            <JsonUIProvider>
+              <Renderer {registry} spec={{ root: 'grants', elements: {
+                grants: { type: 'GrantAdmin', props: {} }
+              } }} />
+            </JsonUIProvider>
+          {/key}
         {:else if $routingSurface && surfaceView === 'routing'}
           <JsonUIProvider>
             <Renderer {registry} spec={{ root: 'routing', elements: {
@@ -492,6 +509,7 @@
   }
   .gallery-switch {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.4rem;
     margin-bottom: 0.6rem;
   }
