@@ -7,6 +7,7 @@ const reference = 'references/operation-dashboard-ui-07';
 const manifest = JSON.parse(fs.readFileSync(`${reference}/manifest.json`, 'utf8'));
 const result = [];
 const clean = s => s.replace(/\s+/g, ' ').trim();
+const STYLE_PROPS = new Set(['className', 'class', 'style', 'css', 'color', 'background', 'backgroundColor', 'nodeColor', 'maskColor', 'height', 'width', 'size', 'cols', 'gap']);
 for (const item of manifest.menu_items) {
   const files = [];
   for (const filename of item.sourcePaths) {
@@ -24,8 +25,10 @@ for (const item of manifest.menu_items) {
         const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
         const props = Object.fromEntries(node.attributes.properties.flatMap(p => {
           if (!ts.isJsxAttribute(p)) return [];
+          const name = p.name.getText(source);
+          if (STYLE_PROPS.has(name)) return [];
           const value = literal(p.initializer);
-          return value ? [[p.name.getText(source), value]] : [];
+          return value ? [[name, value]] : [];
         }));
         const parent = ts.isJsxOpeningElement(node) ? node.parent : null;
         const text = parent && ts.isJsxElement(parent) ? clean(parent.children.map(literal).filter(Boolean).join(' ')) : '';
