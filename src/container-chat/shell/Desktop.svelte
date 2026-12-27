@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import { watchPainting } from './painting';
   import { defineCatalog } from '@json-render/core';
   import { defineRegistry, JsonUIProvider, Renderer, schema } from '@json-render/svelte';
   import { z } from 'zod';
@@ -239,13 +240,16 @@
     const s = session;
     if (!s) return;
     const desktopSelected = !hasCanvas || preferDesktop;
-    const update = () => s.setDesktopVisible(desktopSelected && !document.hidden);
+    let painting = true;
+    const update = () => s.setDesktopVisible(desktopSelected && painting && !document.hidden);
     const pause = () => s.setDesktopVisible(false);
     update();
     document.addEventListener('visibilitychange', update);
     window.addEventListener('pagehide', pause);
     window.addEventListener('pageshow', update);
+    const stopWatching = watchPainting(now => { painting = now; update(); });
     return () => {
+      stopWatching();
       document.removeEventListener('visibilitychange', update);
       window.removeEventListener('pagehide', pause);
       window.removeEventListener('pageshow', update);
