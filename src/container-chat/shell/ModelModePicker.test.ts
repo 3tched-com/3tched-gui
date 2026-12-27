@@ -197,7 +197,10 @@ it('keeps the active project context while options load and only presents the gr
     async callMethod(_plugin, method) {
       switch (method) {
         case 'list_components': throw new ReceiptError({ outcome: 'refused' }, 'Catalog denied');
-        case 'get_context': return { outcome: 'completed', result: { mode: 'project', project_id: 'p1', allowed_modes: ['project', 'personal', 'control_plane'] } };
+        case 'get_context': return { outcome: 'completed', result: {
+          mode: 'project', project_id: 'p1', allowed_modes: ['project', 'personal', 'control_plane'],
+          mode_labels: { project: 'Project work', personal: 'Personal', control_plane: 'Developer' }
+        } };
         case 'PickerOptions': return options.promise;
         case 'select_context': throw new ReceiptError({ outcome: 'refused' }, 'Denied');
         default: throw new Error(`Unexpected call: ${method}`);
@@ -211,7 +214,7 @@ it('keeps the active project context while options load and only presents the gr
   try {
     render(Desktop, { session, openChat: true });
     // Mode lives with the chat; Settings holds provider/model only.
-    const project = await screen.findByRole('radio', { name: 'Project' });
+    const project = await screen.findByRole('radio', { name: 'Project work' });
     const personal = screen.getByRole('radio', { name: 'Personal' });
     expect(screen.queryByRole('radio', { name: 'Control plane' })).toBeNull();
     expect(screen.queryByRole('combobox', { name: 'Workspace' })).toBeNull();
@@ -245,15 +248,17 @@ it('keeps the active project context while options load and only presents the gr
 it('keeps settings a collapsed dropdown that floats over the page, and mode picks in the chat leave it alone', async () => {
   const end = Promise.withResolvers<void>();
   const selected: unknown[] = [];
+  let savedMode = 'personal';
   const session = new Session({
     async callMethod(_plugin, method, args) {
       switch (method) {
         case 'list_components': throw new ReceiptError({ outcome: 'refused' }, 'Catalog denied');
-        case 'get_context': return { outcome: 'completed', result: { mode: 'personal', allowed_modes: ['personal', 'accountability'] } };
+        case 'get_context': return { outcome: 'completed', result: { mode: savedMode, allowed_modes: ['personal', 'accountability'] } };
         case 'PickerOptions': return { outcome: 'completed', result: { modes: [], providers: [], help: '', can_select: false } };
         case 'select_context':
           selected.push(args);
-          return { outcome: 'completed', result: { mode: 'accountability' } };
+          savedMode = (args as { mode: string }).mode;
+          return { outcome: 'completed', result: { mode: savedMode } };
         default: throw new Error(`Unexpected call: ${method}`);
       }
     }
@@ -296,6 +301,7 @@ it('keeps settings a collapsed dropdown that floats over the page, and mode pick
     await waitFor(() => expect(ledger).toBeEnabled());
     fireEvent.click(ledger);
     await waitFor(() => expect(selected).toEqual([{ mode: 'accountability' }]));
+    await waitFor(() => expect(ledger).toBeChecked());
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     await expect(session.turnMode()).resolves.toBe('accountability');
   } finally {

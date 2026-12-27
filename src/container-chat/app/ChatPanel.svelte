@@ -1,3 +1,18 @@
+<script lang="ts" module>
+  import { defineCatalog } from '@json-render/core';
+  import { defineRegistry, JsonUIProvider, Renderer, schema } from '@json-render/svelte';
+  import { z } from 'zod';
+  import ChatModeControl from '../shell/ChatModeControl.svelte';
+
+  const composerCatalog = defineCatalog(schema, { components: {
+    ChatModeControl: {
+      props: z.strictObject({}),
+      description: 'Choose the saved chat mode from the current identity’s admitted modes.'
+    }
+  }, actions: {} });
+  const { registry } = defineRegistry(composerCatalog, { components: { ChatModeControl } });
+</script>
+
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte';
   import { Chat } from '@ai-sdk/svelte';
@@ -5,8 +20,7 @@
   import { buildSpecFromParts, getTextFromParts, type Spec } from '@json-render/svelte';
   import { doorChatTransport } from '../../chat/door-chat-http';
   import type { ChatMode } from '../../chat/chat-mode';
-  import type { Session } from './session';
-  import ChatModeControl from '../shell/ChatModeControl.svelte';
+  import { setDesktopSession, type Session } from './session';
   import { stateFrame, statusLabel, turnMeta, turnStatus } from './render-stream';
 
   let { session, onview, oncomplete }: {
@@ -14,6 +28,7 @@
     onview: (spec: Spec, mode: ChatMode, messageId: string) => void;
     oncomplete: (spec: Spec, mode: ChatMode) => void;
   } = $props();
+  setDesktopSession(() => session);
   const active = $derived(session.active);
   let turnMode: ChatMode | undefined;
   let disposed = false;
@@ -98,7 +113,9 @@
       <p class="err" role="alert">{sendError || chat.error?.message || 'The chat request failed.'}</p>
     {/if}
   </div>
-  <ChatModeControl {session} />
+  <JsonUIProvider>
+    <Renderer {registry} spec={{ root: 'mode', elements: { mode: { type: 'ChatModeControl', props: {} } } }} />
+  </JsonUIProvider>
   <form onsubmit={(e) => { e.preventDefault(); send(); }}>
     <textarea bind:value={text} rows="1" aria-label="Message" placeholder="Type your question…"
       onkeydown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}></textarea>

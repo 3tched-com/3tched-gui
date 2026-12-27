@@ -221,6 +221,7 @@ it('ignores a late binding for the previous project, selects in the committed mo
   callMethod.mockResolvedValueOnce(completed(project))
     .mockReturnValueOnce(previous.promise)
     .mockResolvedValueOnce(completed({ mode: 'project', project_id: 'p2' }))
+    .mockResolvedValueOnce(completed({ ...project, project_id: 'p2' }))
     .mockResolvedValueOnce(completed({ mode: 'project', provider: '', model: '' }))
     .mockResolvedValueOnce(completed(binding));
   await session.readContext();
@@ -231,7 +232,7 @@ it('ignores a late binding for the previous project, selects in the committed mo
   await expect(stale).rejects.toThrow();
   await expect(session.selectModel(binding, offered)).resolves.toMatchObject({ provider: binding.provider, model: binding.model });
   await expect(session.selectModel({ ...binding, mode: 'personal' }, offered)).rejects.toThrow();
-  expect(callMethod).toHaveBeenCalledTimes(5);
+  expect(callMethod).toHaveBeenCalledTimes(6);
 });
 
 it('allows a typed ID for an explicitly unbound Personal agent only with the selection grant', async () => {

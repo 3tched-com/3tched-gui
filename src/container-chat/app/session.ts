@@ -871,6 +871,7 @@ export class Session {
   }
 
   async turnMode(): Promise<ChatMode> {
+    if (this.contextUnknown) throw new Error('The current chat mode has not been confirmed.');
     const context = get(this.current) ?? await this.readContext();
     const active = get(this.activity);
     if (active && active !== 'turn') throw new Error('Wait for the chat selection to finish.');
@@ -913,23 +914,32 @@ export class Session {
     return this.exclusive('context', async () => {
       // Retire only outstanding reads, not the last committed selection.
       this.contextRead = undefined;
+      let writeError: Error | undefined;
       try {
         const result = await this.pickerCall('project', 'select_context', project_id ? { mode, project_id } : { mode });
         if (current !== get(this.current)) throw new Error('Chat picker changed.');
         if (result.mode !== mode || (result.project_id ?? undefined) !== project_id) {
           throw new Error('The chat context receipt did not match the selection.');
         }
-        this.contextUnknown = false;
-        this.current.set({ ...current, mode, project: project_id ?? '' });
       } catch (error) {
-        if (current === get(this.current) && !isRefused(error)) {
-          this.contextUnknown = true;
-          try { await this.refreshContext(); }
-          catch (readError) {
-            throw new Error(`${(error as Error).message} Current context unavailable: ${(readError as Error).message}`, { cause: error });
-          }
-        }
-        throw error;
+        if (current !== get(this.current) || isRefused(error)) throw error;
+        writeError = error instanceof Error ? error : new Error('No mode selection receipt was available.', { cause: error });
+      }
+
+      // The next turn and a freshly opened page must see the same saved mode.
+      // Reconcile an uncertain write with this same read; never repeat the write.
+      this.contextUnknown = true;
+      let saved: Context;
+      try {
+        saved = await this.refreshContext();
+      } catch (error) {
+        if (current === get(this.current)) this.current.set(undefined);
+        const detail = writeError ? `${writeError.message} ` : '';
+        throw new Error(`${detail}Current context unavailable: ${(error as Error).message}`, { cause: error });
+      }
+      if (writeError) throw writeError;
+      if (saved.mode !== mode || saved.project !== (project_id ?? '')) {
+        throw new Error('The saved chat context differs from the requested selection.');
       }
     });
   }
