@@ -27,21 +27,52 @@ export function parseCanvasPin(value: unknown) {
   return profile.safeParse(value).data?.fields.chat_canvas_profile.default.evidence.profile_sha256;
 }
 
-// Home is a static drawing, not a replay of a conversation, a feed binding,
-// an application action, or a compiled gallery artifact. The gallery owner has
-// already checked the complete drawing against the pinned chat Canvas profile.
-function literal(value: unknown): boolean {
+const reserved = /^(?:tracked-|receipt(?:[-_]|$))/iu;
+
+// turn_view.rs reserves tracked-* for the bridge's audit presentation. Only
+// the first child of a completed [drawing, tracked-calls] turn is authored.
+// Build a fresh element index so neither an orphan nor a receipt sibling can
+// enter the gallery, the generated Svelte artifact, or a saved home.
+export function turnDrawing(turn: Spec): Spec | undefined {
+  const wrapper = turn.elements['tracked-turn'];
+  const calls = turn.elements['tracked-calls'];
+  if (turn.root !== 'tracked-turn' || wrapper?.type !== 'Stack' || wrapper.children?.length !== 2 ||
+      wrapper.children[1] !== 'tracked-calls' || calls?.type !== 'Card' || !calls.children?.length ||
+      !calls.children.every((id, i) => id === `tracked-call-${i}` && turn.elements[id]?.type === 'Card')) return;
+
+  const root = wrapper.children[0];
+  const pending = [root];
+  const elements: Spec['elements'] = Object.create(null);
+  while (pending.length) {
+    const id = pending.pop()!;
+    if (typeof id !== 'string' || reserved.test(id) || !Object.hasOwn(turn.elements, id) || Object.hasOwn(elements, id)) return;
+    const element = turn.elements[id];
+    if (element.type === 'ReceiptCard') return;
+    elements[id] = element;
+    if (element.children) pending.push(...element.children);
+  }
+  return { root, elements };
+}
+
+// Keep the sealed pointer itself, never a value read from the current feed.
+const encoder = new TextEncoder();
+function readOnly(value: unknown): boolean {
   if (!value || typeof value !== 'object') return true;
+  if ('$state' in value && Object.hasOwn(value, '$state')) {
+    const path = value.$state;
+    return Object.keys(value).length === 1 && typeof path === 'string' && path.startsWith('/plugins/') &&
+      path.length > '/plugins/'.length && encoder.encode(path).length <= 512 && !/\p{Cc}/u.test(path);
+  }
   return Object.entries(value).every(([key, child]) => !key.startsWith('$') && !(key === 'src' && child) &&
-    !/^(?:receipt|ledger|trace|tool_results?|capabilities|held_capabilities|__proto__|constructor|prototype)$/iu.test(key) && literal(child));
+    !/^(?:receipt|ledger|trace|tool_results?|capabilities|held_capabilities|__proto__|constructor|prototype)$/iu.test(key) && readOnly(child));
 }
 
 export function admittedHome(item: Candidate, pin: string, preview: (spec: Spec) => boolean): Spec {
   const spec = item.spec;
   if (!pin || item.profile_sha256 !== pin || !item.content_hash || !item.spec_hash || !spec?.elements?.[spec.root] ||
       Object.keys(spec).some(key => key !== 'elements' && key !== 'root') || !preview(spec) ||
-      Object.values(spec.elements).some(element => element.type === 'ReceiptCard' ||
+      Object.entries(spec.elements).some(([id, element]) => reserved.test(id) || element.type === 'ReceiptCard' ||
         Object.keys(element).some(key => key !== 'type' && key !== 'props' && key !== 'children') ||
-        !literal(element.props))) throw new Error('Home requires a static drawing admitted by the current chat catalog.');
+        !readOnly(element.props))) throw new Error('Home requires a read-only drawing admitted by the current chat catalog.');
   return spec;
 }

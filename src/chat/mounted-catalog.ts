@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { DoorClient } from "../grpc/door";
 import { applicationProfile } from "../json-render/references/application-contract";
 import { resolveApplicationValue, validateApplicationSpec } from "../json-render/references/application-validation";
-import { parseMountedCatalog, type MountedCatalog } from "./mounted-catalog-contract";
+import { parseMountedCatalog, sameJson, type MountedCatalog } from "./mounted-catalog-contract";
 
 const applicationPins = new WeakMap<object, string>();
 export function applicationRendererPin(spec: object): string | undefined {
@@ -13,15 +13,6 @@ export async function readMountedCatalog(client: DoorClient, pluginId?: string):
   const { result } = await client.call<unknown>("fuse", "get_catalog", { plugin: pluginId ?? null },
     "cap.storage.fuse.contract.read@v1");
   return parseMountedCatalog(result, pluginId);
-}
-
-function sameJson(left: unknown, right: unknown): boolean {
-  if (left === right) return true;
-  if (left === null || right === null || typeof left !== "object" || typeof right !== "object") return false;
-  if (Array.isArray(left) || Array.isArray(right))
-    return Array.isArray(left) && Array.isArray(right) && left.length === right.length && left.every((value, index) => sameJson(value, right[index]));
-  const a = left as Record<string, unknown>, b = right as Record<string, unknown>;
-  return Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(key => Object.hasOwn(b, key) && sameJson(a[key], b[key]));
 }
 
 /** Admit a generated or retained application against current caller-visible seals. */

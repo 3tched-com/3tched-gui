@@ -14,6 +14,16 @@ const catalog = z.strictObject({ views: z.array(z.strictObject({
 })).length(2) });
 export type MountedCatalog = z.infer<typeof catalog>;
 
+/** Compare JSON data, not serialization order (the mounted door reorders keys). */
+export function sameJson(left: unknown, right: unknown): boolean {
+  if (left === right) return true;
+  if (left === null || right === null || typeof left !== "object" || typeof right !== "object") return false;
+  if (Array.isArray(left) || Array.isArray(right))
+    return Array.isArray(left) && Array.isArray(right) && left.length === right.length && left.every((value, index) => sameJson(value, right[index]));
+  const a = left as Record<string, unknown>, b = right as Record<string, unknown>;
+  return Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(key => Object.hasOwn(b, key) && sameJson(a[key], b[key]));
+}
+
 /** Validate a fuse.get_catalog receipt independently of the caller's transport. */
 export function parseMountedCatalog(result: unknown, pluginId?: string): MountedCatalog {
   const parsed = catalog.parse(result);

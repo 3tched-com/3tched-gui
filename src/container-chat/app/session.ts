@@ -364,8 +364,11 @@ export class Session {
       }
       const { identity, held_capabilities } = inner(receipt);
       // Only the verified instance label leaves this read. It never selects a view.
-      const name = (identity as { instance?: { name?: unknown } } | undefined)?.instance?.name;
-      if (typeof name === 'string' && name.trim()) this.workspaceNameBox.set(name.trim());
+      if (identity && typeof identity === 'object' && 'instance' in identity) {
+        const { instance } = identity;
+        if (instance && typeof instance === 'object' && 'name' in instance &&
+            typeof instance.name === 'string' && instance.name.trim()) this.workspaceNameBox.set(instance.name.trim());
+      }
       this.desktopConfigureBox.set(Array.isArray(held_capabilities) && held_capabilities.includes('cap.desktop.configure@v1'));
     } catch {
       if (!signal.aborted && !get(this.desktop)) this.desktopUnavailableBox.set(true);
