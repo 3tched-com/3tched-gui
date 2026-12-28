@@ -3,8 +3,28 @@
   import type { Spec } from "@json-render/core";
   import { connect, type Gate } from "./connect";
   import { createLocalChatAdapter } from "../chat/local-chat-adapter";
+  import type { DoorChatAdapter } from "../chat/door-chat-adapter";
+  import { findDashboardReference } from "../json-render/references/dashboard-examples";
   import RuntimeHost from "./RuntimeHost.svelte";
   import SpecRenderer from "./SpecRenderer.svelte";
+  import GalleryPanel from "./GalleryPanel.svelte";
+  import { Elevation } from "./elevation.svelte";
+  import SudoPrompt from "./SudoPrompt.svelte";
+  import { provideShellNavigation, type ShellNavigation } from "./shell-context";
+
+  let { route = "/", navigation }: { route?: string; navigation?: ShellNavigation } = $props();
+  provideShellNavigation({
+    href: (path) => navigation?.href(path) ?? path,
+    navigate: (path) => navigation?.navigate(path),
+    current: () => route,
+  });
+  const path = $derived.by(() => {
+    const value = route || "/";
+    return value.length > 1 ? value.replace(/\/+$/, "") : value;
+  });
+  const referenceView = $derived(path === "/catalog" || path === "/gallery" ? path.slice(1) : null);
+  const reference = $derived(referenceView ? findDashboardReference(referenceView) : undefined);
+  let elevation = $state.raw<Elevation | null>(null);
 
   // Approved catalog elements. The chatbot owns the canvas spec. The collapsing
   // top menu holds model selection (tchedRouterPicker). The mode selector lives
@@ -66,6 +86,21 @@
     });
   }
 
+  $effect(() => {
+    if (gate.state !== "ready") {
+      elevation = null;
+      return;
+    }
+    const adapter = gate.adapter;
+    const remote = adapter.kind === "remote" ? (adapter as DoorChatAdapter) : null;
+    const next = new Elevation(remote?.authorizeTask);
+    elevation = next;
+    return () => {
+      next.dispose();
+      if (elevation === next) elevation = null;
+    };
+  });
+
   onMount(() => {
     retry();
     return () => controller?.abort();
@@ -80,10 +115,24 @@
           <SpecRenderer spec={toolApprovalSpec} />
           <main
             class="sc-canvas"
-            class:sc-takeover={CHAT_PURPOSES.includes(runtime.surfacePurposes["/chat"]) && Boolean(runtime.canvasSpec)}
+            class:sc-takeover={!referenceView && CHAT_PURPOSES.includes(runtime.surfacePurposes["/chat"]) && Boolean(runtime.canvasSpec)}
             aria-label="Interface canvas"
           >
-            {#if runtime.canvasSpec}
+            {#if reference?.spec}
+              <SpecRenderer spec={reference.spec} />
+              {#if runtime.adapter.kind === "remote"}
+                {@const remote = runtime.adapter as DoorChatAdapter}
+                {#if remote.gallery && referenceView}
+                  {#key referenceView}<GalleryPanel
+                    gallery={remote.gallery}
+                    view={referenceView === "gallery" ? "candidates" : "catalog"}
+                    Preview={SpecRenderer}
+                    elevate={elevation?.elevate}
+                    onShow={(spec) => runtime.setCanvas(spec)}
+                  />{/key}
+                {/if}
+              {/if}
+            {:else if runtime.canvasSpec}
               {#key runtime.renderRevision}<SpecRenderer spec={runtime.canvasSpec} />{/key}
             {:else if !CHAT_PURPOSES.includes(runtime.surfacePurposes["/chat"])}
               <p role="status">{runtime.interfaceError ?? "Planting the seed."}</p>
@@ -102,6 +151,7 @@
               <SpecRenderer spec={chatSurfaceSpec} />
             {/if}
           </div>
+          {#if elevation}<SudoPrompt {elevation} />{/if}
         {/snippet}
       </RuntimeHost>
     {/key}
