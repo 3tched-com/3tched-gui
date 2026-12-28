@@ -18,7 +18,7 @@ export function isInvocation(params: Record<string, unknown>): params is {
     typeof params.method === 'string' && !!params.method.trim() &&
     // Grant changes and promotion have separate, trusted admission paths.
     !(params.plugin === 'elevation' && params.method === 'change_grant') &&
-    !(params.plugin === 'json_render' && params.method === 'promote_candidate') &&
+    !(params.plugin === 'json_render' && ['promote_candidate', 'get_generator_context', 'set_generator_context'].includes(params.method)) &&
     !!params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments) &&
     !Object.keys(params.arguments).some(key => key.startsWith('$')) &&
     (params.resultStatePath === undefined || isLocalPath(params.resultStatePath));
