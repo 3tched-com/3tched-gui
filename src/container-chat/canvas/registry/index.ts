@@ -67,6 +67,13 @@ import splitPane from '../../../svelte/catalog/splitPane.svelte';
 import stat from '../../../svelte/catalog/statCard.svelte';
 import statusBanner from '../../../svelte/catalog/statusBanner.svelte';
 import streamObject from '../../../svelte/catalog/streamObject.svelte';
+import legacyBadge from '../../../svelte/catalog/legacyBadge.svelte';
+import legacyCard from '../../../svelte/catalog/legacyCard.svelte';
+import legacyCardEl from '../../../svelte/catalog/legacyCardEl.svelte';
+import legacyGrid from '../../../svelte/catalog/legacyGrid.svelte';
+import legacyHeading from '../../../svelte/catalog/legacyHeading.svelte';
+import legacyStatCard from '../../../svelte/catalog/legacyStatCard.svelte';
+import legacyText from '../../../svelte/catalog/legacyText.svelte';
 
 /** Native implementations only. Canvas intersects these with the mounted catalog. */
 export const comicComponents = {
@@ -80,6 +87,9 @@ export const comicComponents = {
   splitPane, stat, statusBanner, streamObject, notebookHeader, notebookSourceList,
   dashboardBarChart, dashboardCode, dashboardDisclosure, dashboardEventLog,
   dashboardFormPreview, dashboardKeyValues, dashboardMetric, dashboardPanel,
-  dashboardProgress, dashboardStatus, dashboardTable, dashboardTabs, dashboardTopology, dashboardTree
+  dashboardProgress, dashboardStatus, dashboardTable, dashboardTabs, dashboardTopology, dashboardTree,
+  // Legacy operation-dashboard-ui-07 names used by saved reference specs.
+  badge: legacyBadge, card: legacyCard, cardEl: legacyCardEl, grid: legacyGrid,
+  heading: legacyHeading, statCard: legacyStatCard, text: legacyText
 };
 export type ImplementedComponent = keyof typeof comicComponents;

@@ -5,6 +5,7 @@ import { schema } from "@json-render/svelte/schema";
 import { comicComponents } from "../../container-chat/canvas/registry";
 import { canvasCatalog } from "../references/canvas-contract";
 import { chatCatalog } from "./chat-catalog";
+import { appCatalog } from "./catalog";
 import { uiElementSchemas } from "./ui-elements";
 import antigravityChatContainer from "../../svelte/catalog/antigravityChatContainer.svelte";
 import autoTile from "../../svelte/catalog/autoTile.svelte";
@@ -21,6 +22,13 @@ import routeView from "../../svelte/catalog/routeView.svelte";
 import tchedRouterPicker from "../../svelte/catalog/tchedRouterPicker.svelte";
 import toolApproval from "../../svelte/catalog/toolApproval.svelte";
 import workbenchNavigation from "../../svelte/catalog/workbenchNavigation.svelte";
+import badge from "../../svelte/catalog/legacyBadge.svelte";
+import card from "../../svelte/catalog/legacyCard.svelte";
+import cardEl from "../../svelte/catalog/legacyCardEl.svelte";
+import grid from "../../svelte/catalog/legacyGrid.svelte";
+import heading from "../../svelte/catalog/legacyHeading.svelte";
+import statCard from "../../svelte/catalog/legacyStatCard.svelte";
+import text from "../../svelte/catalog/legacyText.svelte";
 
 // Only the generated, sealed subset belongs to chat. The container registry
 // also owns trusted shell controls that a model must not mount.
@@ -56,8 +64,28 @@ const retained = {
   ...uiComponents,
 } satisfies Components<typeof retainedCatalog>;
 
+/** Legacy operation-dashboard-ui-07 element names kept for saved reference specs
+ * (references/recovered/cms-aug21.spec.json). Presentation only; they are not
+ * JSON-declared chatbot canvas types and are not added to the sealed profile. */
+const legacyNames = ["badge", "card", "cardEl", "grid", "heading", "statCard", "text"] as const;
+const legacyCatalog = defineCatalog(schema, {
+  components: Object.fromEntries(legacyNames.map(name => [name, appCatalog.data.components[name]])),
+  actions: {},
+});
+const legacy = {
+  badge,
+  card,
+  cardEl,
+  grid,
+  heading,
+  statCard,
+  text,
+} satisfies Components<typeof legacyCatalog>;
+
+
 export const chatRegistry = {
   ...defineRegistry(chatCatalog, { components }).registry,
   autoTile,
   ...defineRegistry(retainedCatalog, { components: retained }).registry,
+  ...defineRegistry(legacyCatalog, { components: legacy }).registry,
 };

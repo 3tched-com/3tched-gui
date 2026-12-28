@@ -83,3 +83,11 @@
 .canvas-catalog-index ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
 .canvas-stream button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 @media (max-width: 700px) { .canvas-split--horizontal, .canvas-kv { grid-template-columns: 1fr; } }
+
+/* Legacy operation-dashboard-ui-07 card and grid, restored for saved reference specs. */
+.canvas-card { color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 1rem; min-width: 0; }
+.canvas-card[data-tone="info"] { border-color: var(--blue); }
+.canvas-card h2, .canvas-card h3, .canvas-card p { margin-top: 0; }
+.canvas-grid { display: grid; min-width: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.canvas-card:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+@media (max-width: 700px) { .canvas-grid { grid-template-columns: 1fr; } }
