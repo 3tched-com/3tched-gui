@@ -433,11 +433,12 @@
           if (tab.available) add(tab.id, () => openTools('surface', tab.id), tab.label);
         } else if (name === 'browser.desktop') {
           if ($desktopDeclared) add(name, () => topBar.showSettings(), 'Desktop settings');
-        } else if (chat && name !== 'gallery' && name !== 'chat.picker') {
+        } else if (chat && surface.canvas) {
+          const subject = name.replace(/[_.-]+/gu, ' ');
           add(`render-${name}`, () => {
             composer.prepareView(name, schema);
             void dock.expand();
-          }, `Render ${name} in chat`);
+          }, `Render ${subject} in chat`);
         }
       }
     }

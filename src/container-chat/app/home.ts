@@ -4,7 +4,11 @@ import type { Candidate } from './gallery';
 
 const identifier = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/u);
 const surface = z.object({ name: identifier, schema: identifier, path: z.string().startsWith('/'), purpose: z.string().trim().min(1) });
-export type WorkspaceSurface = Pick<z.infer<typeof surface>, 'name' | 'schema' | 'path'>;
+const canvasPurpose = z.strictObject({
+  canvas: z.literal(1), goal: z.string().trim().min(1),
+  structure: z.array(z.string().trim().min(1)).min(1), reads: z.array(identifier)
+});
+export type WorkspaceSurface = Pick<z.infer<typeof surface>, 'name' | 'schema' | 'path'> & { canvas: boolean };
 const surfaces = z.object({ fields: z.object({ ui_surfaces: z.object({ default: z.array(z.unknown()) }) }) });
 const profile = z.object({ fields: z.object({ chat_canvas_profile: z.object({ default: z.object({
   evidence: z.object({ profile_sha256: z.string().regex(/^[0-9a-f]{64}$/u) })
@@ -18,7 +22,13 @@ export function parseWorkspaceSurfaces(value: unknown): WorkspaceSurface[] {
     const parsed = surface.safeParse(raw);
     if (!parsed.success) continue;
     const { name, schema, path } = parsed.data;
-    available.set(name, available.has(name) ? null : { name, schema, path });
+    let canvas = false;
+    try {
+      canvas = canvasPurpose.safeParse(JSON.parse(parsed.data.purpose)).success;
+    } catch {
+      // Host controls can declare a non-JSON purpose, e.g. the gallery.
+    }
+    available.set(name, available.has(name) ? null : { name, schema, path, canvas });
   }
   return [...available.values()].filter((item): item is WorkspaceSurface => item !== null);
 }
