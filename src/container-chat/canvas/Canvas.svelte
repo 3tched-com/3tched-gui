@@ -32,7 +32,7 @@
     ...backing,
     set(path, value) { if (isLocalPath(path)) backing.set(path, value); },
     update(updates) {
-      backing.update(Object.fromEntries(Object.entries(updates).filter(([path]) => isLocalPath(path)));
+      backing.update(Object.fromEntries(Object.entries(updates).filter(([path]) => isLocalPath(path))));
     }
   };
   $effect(() => {

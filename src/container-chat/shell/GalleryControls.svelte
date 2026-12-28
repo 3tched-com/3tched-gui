@@ -109,7 +109,6 @@
           <button type="button" disabled={busy} aria-expanded={reviewed?.candidate_id === item.candidate_id}
             onclick={() => void run(async () => { reviewed = await api.getCandidate(item); })}>Review for publication</button>
         {/if}
-        {/if}
         <button type="button" disabled={busy} onclick={() => {
           if (confirm(`Delete the private candidate “${item.name}”? Published entries are not affected.`)) {
             void run(async () => {
@@ -154,7 +153,6 @@
             <button type="button" onclick={() => (reviewed = undefined)}>Cancel</button>
           </div>
         {/if}
-        {/if}
       </article>
     {:else}
       {#if !busy && !error}<p>No saved candidates.</p>{/if}
@@ -190,7 +188,6 @@
             <p role="status">Loading preview…</p>
           {/if}
         </div>
-        {/if}
       </article>
     {:else}
       {#if !busy && !error}<p>No published entries.</p>{/if}
