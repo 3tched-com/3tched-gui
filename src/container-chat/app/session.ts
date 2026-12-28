@@ -20,6 +20,7 @@ import { choiceInOptions, isChatMode, parsePickerChoice, type PickerChoice, type
 import type { ChatMode } from '../../chat/chat-mode';
 import { DESKTOP_MODEL, DESKTOP_PROVIDER } from '../../chat/desktop-model';
 import type { SealedComponent } from '../catalog/sealed-catalog';
+import type { SealedAction } from '../canvas/actions';
 import { ReceiptError, type Door, type Receipt } from '../door/types';
 import { createContext } from 'svelte';
 import { provisioningFor } from './provisioning';
@@ -61,7 +62,7 @@ export type Subscribe = (pluginIds: string[], signal?: AbortSignal, tags?: strin
 
 export type SessionStatus = 'disconnected' | 'connecting' | 'live' | 'stopped' | 'error';
 
-type CatalogState = { components?: SealedComponent[]; error?: string };
+type CatalogState = { components?: SealedComponent[]; actions?: SealedAction[]; error?: string };
 type Context = { mode: ChatMode; allowed: ChatMode[]; project: string; labels?: Partial<Record<ChatMode, string>> };
 type Activity = 'turn' | 'context' | 'model';
 
@@ -563,7 +564,11 @@ export class Session {
           !components.every(c => typeof c?.name === 'string' && c.name.trim() && c.props_schema != null)) {
         throw new Error('No usable sealed components were returned.');
       }
-      return { components };
+      // A refused action listing must not disable read-only drawings.
+      const actionReceipt = await this.call('json_render', 'list_actions', {}, signal).catch(() => undefined);
+      const declared = actionReceipt?.outcome === 'completed' && !actionReceipt.error ? inner(actionReceipt).actions : undefined;
+      const actions = Array.isArray(declared) ? declared.filter(a => typeof a?.name === 'string') : [];
+      return { components, actions };
     } catch (reason) {
       return { error: reason instanceof Error ? reason.message : 'The sealed catalog could not be loaded.' };
     }

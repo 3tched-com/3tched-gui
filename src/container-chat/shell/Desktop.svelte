@@ -3,9 +3,8 @@
   import { defineCatalog } from '@json-render/core';
   import { defineRegistry, JsonUIProvider, Renderer, schema } from '@json-render/svelte';
   import { z } from 'zod';
-  import { admittedHome, turnDrawing } from '../app/home';
+  import { admittedHome, workspaceFrame } from '../app/home';
   import { sameJson } from '../../chat/mounted-catalog-contract';
-  import { workspaceFrame } from '../app/references';
   import ModelModePicker from './ModelModePicker.svelte';
   import GalleryControls from './GalleryControls.svelte';
   import DesktopProvisioning from './DesktopProvisioning.svelte';
@@ -174,7 +173,18 @@
   // at most once per animation frame; intermediate patches are superseded
   // before they can trigger layout.
   let pendingTurn: { next: Spec; mode: ChatMode; messageId: string } | undefined;
-  let displayedMessage: string | undefined;
+  let displayedMessage = $state<string>();
+  let committed = $state.raw<Spec>();
+  let previous: { spec: Spec | null; mode?: ChatMode; messageId?: string } | undefined;
+  function discardPreview(messageId: string) {
+    if (pendingTurn?.messageId === messageId) pendingTurn = undefined;
+    if (displayedMessage !== messageId || !previous) return;
+    spec = previous.spec;
+    displayedMessage = previous.messageId;
+    viewMode = previous.mode;
+    previous = undefined;
+    if (!spec && view === 'generated') view = 'home';
+  }
   let turnFrame = 0;
   onDestroy(() => {
     if (turnFrame) cancelAnimationFrame(turnFrame);
@@ -187,6 +197,7 @@
       const turn = pendingTurn;
       pendingTurn = undefined;
       if (!turn) return;
+      if (turn.messageId !== displayedMessage) previous = { spec, mode: viewMode, messageId: displayedMessage };
       viewMode = turn.mode;
       spec = turn.next;
       if (turn.messageId !== displayedMessage) {
@@ -240,6 +251,8 @@
     ondelete: () => { homeRevision++; },
     show: (shown) => {
       viewMode = $context?.mode;
+      displayedMessage = undefined;
+      committed = undefined;
       spec = shown;
       selectView('generated');
     }
@@ -304,20 +317,15 @@
   }
 
   async function saveRendering(next: Spec) {
+    committed = next;
     const gallery = galleryApi;
     if (!gallery) return;
     const pin = $canvasPin;
     latestDrawing = next;
     designation = undefined;
     if (!choosing) choiceStatus = choiceError = '';
-    // Keep the full turn on screen. Only a drawing may leave it, and only
-    // the bridge-confirmed drawing is eligible for explicit home selection.
-    const drawing = turnDrawing(next);
-    if (!drawing && (next.root.startsWith('tracked-') || Object.keys(next.elements).some(id => id.startsWith('tracked-')))) {
-      saveStatus = undefined;
-      return;
-    }
-    const candidate = drawing ?? next;
+    // Only the authoritative, completed chat drawing is eligible for a private save.
+    const candidate = next;
     saveStatus = { gallery, message: 'Saving private candidate…' };
     try {
       if (!canPreview(candidate)) throw new Error('The reply used an unavailable component. Ask for a view using the current canvas catalog.');
@@ -325,11 +333,11 @@
       if (gallery === galleryApi && latestDrawing === next) {
         saveStatus = { gallery, message: `Saved “${saved.name}” to your private candidates.` };
         galleryRevision += 1;
-        if (drawing && pin && pin === $canvasPin) {
+        if (pin && pin === $canvasPin && !candidate.state) {
           try {
             const admitted = admittedHome(saved, pin, canPreview);
-            if (!sameJson(admitted, drawing)) throw new Error('Saved drawing differs.');
-            designation = { shown: next, drawing, pin, gallery };
+            if (!sameJson(admitted, candidate)) throw new Error('Saved drawing differs.');
+            designation = { shown: next, drawing: candidate, pin, gallery };
           } catch {
             choiceError = 'Only an admitted read-only chat drawing can be used as Home.';
           }
@@ -409,12 +417,12 @@
       links.push({ id, label, href });
     }
     if (session) {
-      if (chat) add('chat', () => void dock.expand());
+      if (chat) add('chat', () => void dock.expand(), 'Chat');
       if (picker) add('settings', () => topBar.showSettings(), 'Settings');
       if (hasCanvas) add('generated', () => selectView('generated'), 'Generated canvas');
       if (galleryApi) {
-        add('gallery', () => openTools('candidates'));
-        add('catalog', () => openTools('catalog'));
+        add('gallery', () => openTools('candidates'), 'My candidates');
+        add('catalog', () => openTools('catalog'), 'Shared catalog');
       }
       for (const { id, label } of services) add(id, () => openTools(id), label);
       if ($provisioning) add('provision', () => openTools('provision'), 'Workspace provisioning');
@@ -466,7 +474,7 @@
         {#if components?.length}
           {#if restored}
             <svelte:boundary>
-              <Canvas spec={restored} {components} {feeds} label="My home" navigation={workspace.navigation} compact />
+              <Canvas spec={restored} {components} {feeds} actions={$catalog?.actions} label="My home" navigation={workspace.navigation} compact />
               {#snippet failed()}<p role="alert">The saved home could not be displayed.</p>{/snippet}
             </svelte:boundary>
           {/if}
@@ -502,7 +510,10 @@
         {/if}
         {#if choiceStatus}<p role="status">{choiceStatus}</p>{/if}
         {#if choiceError}<p role="alert">{choiceError}</p>{/if}
-        <Canvas spec={views.canvas} {components} {feeds} {forma} />
+        {#key displayedMessage}
+          <Canvas spec={views.canvas} {components} {feeds} {forma} actions={$catalog?.actions}
+            invokePlugin={session && committed === spec ? session.call.bind(session) : undefined} />
+        {/key}
       </div>
     {:else if view === 'generated'}
       <p class="panel" role="status">{$catalog?.error || 'Loading the sealed catalog for the canvas…'}</p>
@@ -607,7 +618,7 @@
   {#if chat}
     <ChatDock bind:this={dock} bind:size={chatSize} title="Chat" bottom="{navSpec ? navHeight : 0}px" top="{topHeight}px">
       {#if session}
-        <ChatPanel bind:this={composer} {session} onview={showTurn} oncomplete={saveRendering} />
+        <ChatPanel bind:this={composer} {session} onview={showTurn} oncomplete={saveRendering} ondiscard={discardPreview} />
       {:else}
         <p class="placeholder">Not connected yet.</p>
       {/if}

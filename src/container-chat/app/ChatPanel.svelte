@@ -23,21 +23,30 @@
   import { setDesktopSession, type Session } from './session';
   import { stateFrame, statusLabel, turnMeta, turnStatus } from './render-stream';
 
-  let { session, onview, oncomplete }: {
+  let { session, onview, oncomplete, ondiscard }: {
     session: Session;
     onview: (spec: Spec, mode: ChatMode, messageId: string) => void;
     oncomplete: (spec: Spec, mode: ChatMode) => void;
+    ondiscard?: (messageId: string) => void;
   } = $props();
   setDesktopSession(() => session);
   const active = $derived(session.active);
   let turnMode: ChatMode | undefined;
   let disposed = false;
+  const designInstructions = new Set<string>();
+  let currentCanvas: Spec | undefined;
+  let submitted = '';
   let sendError = $state('');
   const chat = new Chat({
     id: newTurnId(),
     transport: doorChatTransport(() => {
       if (disposed || !turnMode || session.mode !== turnMode) throw new Error('Chat context changed before sending.');
-      return { api: '/api/chat', mode: turnMode };
+      return {
+        api: '/api/chat', mode: turnMode,
+        renderContext: turnMode === 'ui_render'
+          ? { instructions: [...designInstructions].filter(text => text !== submitted), canvas: currentCanvas }
+          : undefined,
+      };
     }),
     onData(part) {
       if (part.type !== 'data-state') return;
@@ -45,11 +54,20 @@
       if (frame) session.applyFrame(frame);
     },
     onFinish({ message, isAbort, isDisconnect, isError }) {
-      if (disposed || !turnMode || isAbort || isDisconnect || isError || turnMeta(message.metadata)?.status !== 'complete') return;
-      const spec = buildSpecFromParts(message.parts);
+      if (disposed || !turnMode) return;
+      const final = message.parts.findLast(part => part.type === 'data-spec' && !!part.data && typeof part.data === 'object' && 'type' in part.data && part.data.type === 'flat');
+      if (!final || isAbort || isDisconnect || isError || turnMeta(message.metadata)?.status !== 'complete') {
+        ondiscard?.(message.id);
+        return;
+      }
+      const spec = buildSpecFromParts([final]);
       if (spec?.elements[spec.root]) {
-        // The door emits the receipt's patches immediately before finish.
+        // The final flat drawing supersedes any incomplete or repaired preview.
         // Publish before send() clears turnMode, even when Svelte batches both.
+        if (turnMode === 'ui_render') {
+          designInstructions.add(submitted);
+          currentCanvas = spec;
+        }
         onview(spec, turnMode, message.id);
         oncomplete(spec, turnMode);
       }
@@ -85,6 +103,7 @@
         if (disposed) return;
         if (session.mode !== mode) throw new Error('Chat context changed before sending.');
         turnMode = mode;
+        submitted = message;
         if (text.trim() === message) text = '';
         await chat.sendMessage({ text: message });
       });
@@ -110,7 +129,7 @@
           {:else if m.parts.some(part => part.type === 'data-spec')}
             <p class="bubble">View returned on the canvas.</p>
           {:else if turnMeta(m.metadata)?.status === 'complete'}
-            <p class="bubble" role="alert">No text or usable canvas was returned. For the workspace display, use Open desktop.</p>
+            <p class="bubble" role="alert">No text or usable canvas was returned.</p>
           {/if}
         </li>
       {/each}

@@ -36,9 +36,15 @@
     if (!("chatAuthHeaders" in adapter) || typeof adapter.chatAuthHeaders !== "function") return null;
     // ChatAdapter does not declare the door fields; only the remote adapter has them.
     const remote = adapter as DoorChatAdapter;
+    const history = runtime.context.mode === 'ui_render'
+      ? session.current.messages.filter(m => m.historyEligible === true) : undefined;
     return {
       api: doorChatApi(remote.door),
       mode: runtime.context.mode,
+      renderContext: history && {
+        instructions: [...new Set(history.filter(m => m.role === 'user').map(m => m.content))],
+        canvas: history.findLast(m => m.canvasSpec)?.canvasSpec,
+      },
       headers: () => remote.chatAuthHeaders(),
     };
   }

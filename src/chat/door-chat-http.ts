@@ -28,6 +28,7 @@ export interface DoorChatTarget {
   mode: ChatMode;
   options?: ChatTurnOptions;
   headers?: () => Promise<Record<string, string>> | Record<string, string>;
+  renderContext?: { instructions: string[]; canvas?: unknown };
 }
 
 /** Container door chat URL. The door origin has no path of its own. */
@@ -71,13 +72,14 @@ export function doorChatTransport(current: () => DoorChatTarget | Promise<DoorCh
         api: target.api,
         credentials: "omit",
         ...(headers ? { headers } : {}),
-        body,
+        body: target.mode === 'ui_render' && body.options.keep_memory && target.renderContext
+          ? { ...body, render_context: target.renderContext } : body,
       };
     },
   });
 }
 
-/** Text plus the latest data-spec part from a UI message stream. */
+/** Never persist a partial preview as the final drawing. */
 export async function collectDoorChatReply(stream: ReadableStream<UIMessageChunk>): Promise<{ text: string; spec?: unknown }> {
   const reader = stream.getReader();
   let text = "";
@@ -89,7 +91,7 @@ export async function collectDoorChatReply(stream: ReadableStream<UIMessageChunk
       if (value.type === "error") throw new Error(value.errorText);
       if (value.type === "text-delta") text += value.delta;
       if (value.type === "data-spec" && value.data && typeof value.data === "object" && !Array.isArray(value.data) && value.transient !== true) {
-        spec = value.data;
+        if ("type" in value.data && value.data.type === "flat" && "spec" in value.data) spec = value.data.spec;
       }
     }
   } finally {

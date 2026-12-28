@@ -42,6 +42,7 @@ it('styles only ordinary AI SDK replies, even when the same session enters and l
       ...[{ path: '/root', value: spec.root }, { path: '/elements/title', value: element }].map(patch => ({
         type: 'data-spec', data: { type: 'patch', patch: { op: 'add', ...patch } }
       })),
+      { type: 'data-spec', data: { type: 'flat', spec } },
       { type: 'finish', messageMetadata: { status: 'complete' } }
     ];
     return new Response(chunks.map(chunk => `data: ${JSON.stringify(chunk)}\n\n`).join('') + 'data: [DONE]\n\n',

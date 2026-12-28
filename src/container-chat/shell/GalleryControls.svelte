@@ -64,11 +64,11 @@
     if ('candidates' in page) {
       candidates = cursor ? [...candidates, ...page.candidates] : page.candidates;
       if (!cursor) previews = {};
-      void Promise.all(page.candidates.map(previewCandidate));
+      void Promise.all(page.candidates.filter(item => !item.composite_description).map(previewCandidate));
     } else {
       entries = cursor ? [...entries, ...page.entries] : page.entries;
       if (!cursor) previews = {};
-      void Promise.all(page.entries.map(previewEntry));
+      void Promise.all(page.entries.filter(item => !item.composite_description).map(previewEntry));
     }
     before = page.next_before ?? undefined;
     total = page.total;
@@ -94,7 +94,7 @@
     <button type="button" disabled={busy} onclick={() => void run(load)}>Refresh</button>
   </header>
   {#if privateView}
-    <p>Completed canvases are private until you review and publish them.</p>
+    <p>Saved drawings are private. Reusable components contain structure only, not the values shown in chat.</p>
     {#each candidates as item (item.candidate_id)}
       <article>
         <strong>{item.name}</strong>
@@ -108,6 +108,7 @@
         {:else}
           <button type="button" disabled={busy} aria-expanded={reviewed?.candidate_id === item.candidate_id}
             onclick={() => void run(async () => { reviewed = await api.getCandidate(item); })}>Review for publication</button>
+        {/if}
         {/if}
         <button type="button" disabled={busy} onclick={() => {
           if (confirm(`Delete the private candidate “${item.name}”? Published entries are not affected.`)) {
@@ -153,6 +154,7 @@
             <button type="button" onclick={() => (reviewed = undefined)}>Cancel</button>
           </div>
         {/if}
+        {/if}
       </article>
     {:else}
       {#if !busy && !error}<p>No saved candidates.</p>{/if}
@@ -163,10 +165,14 @@
         <strong>{item.name}</strong>
         <small>{new Date(item.promoted_at).toLocaleString()}</small>
         {#if item.description}<span>{item.description}</span>{/if}
+        {#if item.composite_description}
+          <small>Reusable component · available to chat</small>
+        {:else}
         <button type="button" disabled={busy} onclick={() => void run(async () => {
           const entry = await api.getCatalogEntry(item.entry_id);
           if (alive) show(entry.spec);
         })}>Show</button>
+        {/if}
         <button type="button" disabled={busy} onclick={() => {
           if (confirm(`Retire “${item.name}” from the shared catalog for everyone?`)) {
             void run(async () => { await api.retireCatalogEntry(item.entry_id); await load(); });
@@ -184,6 +190,7 @@
             <p role="status">Loading preview…</p>
           {/if}
         </div>
+        {/if}
       </article>
     {:else}
       {#if !busy && !error}<p>No published entries.</p>{/if}

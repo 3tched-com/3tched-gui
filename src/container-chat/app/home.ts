@@ -29,29 +29,19 @@ export function parseCanvasPin(value: unknown) {
 
 const reserved = /^(?:tracked-|receipt(?:[-_]|$))/iu;
 
-// turn_view.rs reserves tracked-* for the bridge's audit presentation. Only
-// the first child of a completed [drawing, tracked-calls] turn is authored.
-// Build a fresh element index so neither an orphan nor a receipt sibling can
-// enter the gallery, the generated Svelte artifact, or a saved home.
-export function turnDrawing(turn: Spec): Spec | undefined {
-  const wrapper = turn.elements['tracked-turn'];
-  const calls = turn.elements['tracked-calls'];
-  if (turn.root !== 'tracked-turn' || wrapper?.type !== 'Stack' || wrapper.children?.length !== 2 ||
-      wrapper.children[1] !== 'tracked-calls' || calls?.type !== 'Card' || !calls.children?.length ||
-      !calls.children.every((id, i) => id === `tracked-call-${i}` && turn.elements[id]?.type === 'Card')) return;
-
-  const root = wrapper.children[0];
-  const pending = [root];
-  const elements: Spec['elements'] = Object.create(null);
-  while (pending.length) {
-    const id = pending.pop()!;
-    if (typeof id !== 'string' || reserved.test(id) || !Object.hasOwn(turn.elements, id) || Object.hasOwn(elements, id)) return;
-    const element = turn.elements[id];
-    if (element.type === 'ReceiptCard') return;
-    elements[id] = element;
-    if (element.children) pending.push(...element.children);
+// Fixed shell navigation is derived only from controls available on this mount.
+export function workspaceFrame(title: string, links: { id: string; label?: string; href: string }[]): Spec {
+  const children = ['title'];
+  const elements: Spec['elements'] = {
+    root: { type: 'Stack', props: { direction: 'vertical', gap: 'md', align: 'stretch', justify: 'start' }, children },
+    title: { type: 'Heading', props: { text: title, level: 'h2' } },
+  };
+  for (const [index, link] of links.entries()) {
+    const key = 'link-' + index;
+    children.push(key);
+    elements[key] = { type: 'Link', props: { label: link.label ?? link.id, href: link.href } };
   }
-  return { root, elements };
+  return { root: 'root', elements };
 }
 
 // Keep the sealed pointer itself, never a value read from the current feed.

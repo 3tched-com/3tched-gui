@@ -103,7 +103,8 @@ it('reconnects after a dropped response body but stops on an invalid gRPC respon
     await vi.runAllTimersAsync();
     await feed;
     expect(fetch).toHaveBeenCalledTimes(3);
-    expect(methods).toEqual(['list_components', 'list_components', 'list_components']);
+    expect(methods.filter(m => m === 'list_components')).toHaveLength(3);
+    expect(methods.filter(m => m === 'list_actions')).toHaveLength(3);
     expect(session.status).toBe('error');
     expect(get(session.picker)).toContain('INTERNAL');
   } finally {

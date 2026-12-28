@@ -7,10 +7,11 @@ import type { Session } from './session';
 import { ReceiptError } from '../door/types';
 
 export type CandidateSummary = {
+  composite_description?: string;
   candidate_id: string; name: string; content_hash: string; spec_hash: string; created_at: string; promoted_entry_id?: string | null;
 };
 export type Candidate = CandidateSummary & { description: string; profile_sha256: string; spec: Spec; cozo_relations?: Record<string, unknown[]> };
-export type EntrySummary = { entry_id: string; name: string; description: string; promoted_at: string; status: string };
+export type EntrySummary = { composite_description?: string; entry_id: string; name: string; description: string; promoted_at: string; status: string };
 type Entry = EntrySummary & { from_candidate_id: string; content_hash: string; spec: Spec };
 type Page = { next_before?: string | null; total: number };
 

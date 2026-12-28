@@ -25,7 +25,7 @@ describe("door chat body", () => {
       [
         `data: ${JSON.stringify({ type: "text-start", id: "t" })}\n\n`,
         `data: ${JSON.stringify({ type: "text-delta", id: "t", delta: "Hi" })}\n\n`,
-        `data: ${JSON.stringify({ type: "data-spec", data: { root: "reply", elements: {} } })}\n\n`,
+        `data: ${JSON.stringify({ type: "data-spec", data: { type: "flat", spec: { root: "reply", elements: {} } } })}\n\n`,
         `data: ${JSON.stringify({ type: "text-end", id: "t" })}\n\n`,
         `data: ${JSON.stringify({ type: "finish" })}\n\n`,
         "data: [DONE]\n\n",
