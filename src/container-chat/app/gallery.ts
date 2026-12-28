@@ -42,7 +42,7 @@ function artifacts(spec: Spec) {
 
 type Review = Pick<Candidate, 'candidate_id' | 'content_hash'>;
 export interface Gallery {
-  saveCandidate(spec: Spec, asHome?: boolean): Promise<Candidate>;
+  saveCandidate(spec: Spec): Promise<Candidate>;
   listCandidates(before?: string): Promise<Page & { candidates: CandidateSummary[] }>;
   listCatalog(before?: string): Promise<Page & { entries: EntrySummary[] }>;
   getCandidate(item: CandidateSummary): Promise<Candidate>;
@@ -52,8 +52,7 @@ export interface Gallery {
   retireCatalogEntry(id: string): Promise<void>;
 }
 
-// A private gallery designation, not an authorization or public catalog entry.
-// Ordinary chat saves always carry an empty description, even with this title.
+// Older private home copies are still drawings, never publication candidates.
 const HOME_NAME = 'Workspace home';
 const HOME_MARKER = '3tched.workspace.home.v1';
 
@@ -67,12 +66,12 @@ export async function readHome(gallery: Gallery, signal?: AbortSignal): Promise<
     const page = await gallery.listCandidates(before);
     signal?.throwIfAborted();
     for (const summary of page.candidates) {
-      if (summary.name !== HOME_NAME) continue;
+      // Principal-scoped pages arrive newest first. Component definitions are not drawings.
+      if (summary.composite_description != null) continue;
       const item = await gallery.getCandidate(summary);
       signal?.throwIfAborted();
-      if (!isHome(item)) continue;
-      if (!summary.spec_hash || item.spec_hash !== summary.spec_hash ||
-          Object.keys(item.cozo_relations ?? {}).length) throw new Error('Unconfirmed home drawing.');
+      if ((item.description !== '' && !isHome(item)) || Object.keys(item.cozo_relations ?? {}).length) continue;
+      if (!summary.spec_hash || item.spec_hash !== summary.spec_hash) throw new Error('Unconfirmed drawing.');
       return item;
     }
     const next = page.next_before;
@@ -98,10 +97,10 @@ export function galleryFor(session: Session): Gallery {
     return entry;
   }
   return {
-    async saveCandidate(spec: Spec, asHome = false) {
-      const name = asHome ? HOME_NAME : nameOf(spec);
+    async saveCandidate(spec: Spec) {
+      const name = nameOf(spec);
       const { candidate } = await call<{ candidate: Candidate }>('save_candidate', {
-        name, description: asHome ? HOME_MARKER : '', spec, ...artifacts(spec)
+        name, description: '', spec, ...artifacts(spec)
       });
       if (!candidate?.candidate_id || !candidate.content_hash || candidate.name !== name) {
         throw new Error('Save not confirmed. Refresh Candidates before trying again.');

@@ -23,8 +23,9 @@
   import { setDesktopSession, type Session } from './session';
   import { stateFrame, statusLabel, turnMeta, turnStatus } from './render-stream';
 
-  let { session, onview, oncomplete, ondiscard }: {
+  let { session, onview, oncomplete, ondiscard, currentCanvas }: {
     session: Session;
+    currentCanvas?: Spec;
     onview: (spec: Spec, mode: ChatMode, messageId: string) => void;
     oncomplete: (spec: Spec, mode: ChatMode) => void;
     ondiscard?: (messageId: string) => void;
@@ -34,7 +35,6 @@
   let turnMode: ChatMode | undefined;
   let disposed = false;
   const designInstructions = new Set<string>();
-  let currentCanvas: Spec | undefined;
   let submitted = '';
   let sendError = $state('');
   const chat = new Chat({
@@ -64,10 +64,7 @@
       if (spec?.elements[spec.root]) {
         // The final flat drawing supersedes any incomplete or repaired preview.
         // Publish before send() clears turnMode, even when Svelte batches both.
-        if (turnMode === 'ui_render') {
-          designInstructions.add(submitted);
-          currentCanvas = spec;
-        }
+        if (turnMode === 'ui_render') designInstructions.add(submitted);
         onview(spec, turnMode, message.id);
         oncomplete(spec, turnMode);
       }

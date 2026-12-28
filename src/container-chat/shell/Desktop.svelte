@@ -113,7 +113,6 @@
   // Gallery mutations happen once on a completed render, never on a partial patch.
   let galleryRevision = $state(0);
   let saveStatus = $state.raw<{ gallery: Gallery; message: string; error?: boolean }>();
-  const workspaceName = $derived(session?.workspaceName);
   const workspaceSurfaces = $derived(session?.workspaceSurfaces);
   const canvasPin = $derived(session?.canvasPin);
   const catalog = $derived(session?.catalog);
@@ -259,11 +258,7 @@
   }));
   let restored = $state.raw<Spec>();
   let homeRead = $state('');
-  let designation = $state.raw<{ shown: Spec; drawing: Spec; pin: string; gallery: Gallery }>();
   let latestDrawing: Spec | undefined;
-  let choosing = $state(false);
-  let choiceStatus = $state('');
-  let choiceError = $state('');
   let readController: AbortController | undefined;
 
   $effect(() => {
@@ -271,50 +266,20 @@
     const gallery = galleryApi;
     const pin = $canvasPin;
     restored = undefined;
-    homeRead = gallery && !pin ? 'Waiting for the chat catalog to verify saved home pages.' : '';
-    designation = undefined;
+    homeRead = '';
+    latestDrawing = undefined;
     if (!gallery || !pin) return;
     const controller = new AbortController();
     readController = controller;
-    homeRead = 'Checking for a saved home…';
     void readHome(gallery, controller.signal).then(item => {
       if (controller.signal.aborted) return;
       restored = item && admittedHome(item, pin, canPreview);
       homeRead = '';
     }).catch(() => {
-      if (!controller.signal.aborted) homeRead = 'Your saved home could not be verified. Showing workspace navigation.';
+      if (!controller.signal.aborted) homeRead = 'The last drawing could not be restored. Chat and tools are still available.';
     });
     return () => controller.abort();
   });
-
-  async function chooseHome(event: MouseEvent) {
-    const choice = designation;
-    if (!event.isTrusted || choosing || !choice || choice.shown !== spec ||
-        choice.gallery !== galleryApi || choice.pin !== $canvasPin) return;
-    choosing = true;
-    choiceStatus = 'Saving a private copy for Home…';
-    choiceError = '';
-    // A nonterminal receipt may still have committed. Consume this gesture
-    // once; do not retry a write even when a subsequent read fails.
-    designation = undefined;
-    try {
-      const saved = await choice.gallery.saveCandidate(choice.drawing, true);
-      const current = await readHome(choice.gallery);
-      if (choice.gallery !== galleryApi || choice.pin !== $canvasPin) return;
-      if (!current || current.candidate_id !== saved.candidate_id || current.content_hash !== saved.content_hash ||
-          current.spec_hash !== saved.spec_hash || !sameJson(saved.spec, choice.drawing) ||
-          !sameJson(current.spec, choice.drawing)) throw new Error('Home readback differs.');
-      const drawing = admittedHome(current, choice.pin, canPreview);
-      readController?.abort();
-      homeRead = '';
-      restored = drawing;
-      galleryRevision++;
-      choiceStatus = 'Saved as your private home.';
-    } catch {
-      choiceStatus = '';
-      choiceError = 'Home change not confirmed. Check My candidates and reload before trying again.';
-    } finally { choosing = false; }
-  }
 
   async function saveRendering(next: Spec) {
     committed = next;
@@ -322,30 +287,24 @@
     if (!gallery) return;
     const pin = $canvasPin;
     latestDrawing = next;
-    designation = undefined;
-    if (!choosing) choiceStatus = choiceError = '';
-    // Only the authoritative, completed chat drawing is eligible for a private save.
-    const candidate = next;
+    // Never save a streaming preview or a gallery selection.
     saveStatus = { gallery, message: 'Saving private candidate…' };
     try {
-      if (!canPreview(candidate)) throw new Error('The reply used an unavailable component. Ask for a view using the current canvas catalog.');
-      const saved = await gallery.saveCandidate(candidate);
+      if (!canPreview(next)) throw new Error('The reply used an unavailable component. Ask for a view using the current canvas catalog.');
+      const saved = await gallery.saveCandidate(next);
       if (gallery === galleryApi && latestDrawing === next) {
+        if (!sameJson(saved.spec, next)) throw new Error('Saved drawing differs.');
         saveStatus = { gallery, message: `Saved “${saved.name}” to your private candidates.` };
         galleryRevision += 1;
-        if (pin && pin === $canvasPin && !candidate.state) {
-          try {
-            const admitted = admittedHome(saved, pin, canPreview);
-            if (!sameJson(admitted, candidate)) throw new Error('Saved drawing differs.');
-            designation = { shown: next, drawing: candidate, pin, gallery };
-          } catch {
-            choiceError = 'Only an admitted read-only chat drawing can be used as Home.';
-          }
+        if (pin && pin === $canvasPin) {
+          readController?.abort();
+          restored = undefined;
+          homeRead = '';
+          restored = admittedHome(saved, pin, canPreview);
         }
       }
     } catch (reason) {
       if (gallery === galleryApi && latestDrawing === next) {
-        choiceError = 'Private save not confirmed. Check My candidates before trying again.';
         saveStatus = { gallery, error: true, message: reason instanceof Error ? reason.message : 'The rendering could not be saved.' };
       }
     }
@@ -443,8 +402,7 @@
       }
     }
     links.push({ id: 'compliance', href: '/compliance', label: 'Compliance' });
-    const title = restored ? 'Workspace features' : $workspaceName ? `Welcome to ${$workspaceName}` : 'Welcome to your workspace';
-    return { spec: workspaceFrame(title, links), navigation };
+    return { spec: workspaceFrame('Workspace features', links), navigation };
   });
 </script>
 {#snippet settings()}
@@ -474,23 +432,16 @@
       <div class="background-frame generated home">
         {#if components?.length}
           {#if restored}
-            <svelte:boundary>
-              <Canvas spec={restored} {components} {feeds} actions={$catalog?.actions} label="My home" navigation={workspace.navigation} compact />
-              {#snippet failed()}<p role="alert">The saved home could not be displayed.</p>{/snippet}
-            </svelte:boundary>
-          {/if}
-          {#if ['Stack', 'Heading', 'Card', 'Link'].every(name => available.has(name))}
-            <nav aria-label="Workspace features">
-              <Canvas spec={workspace.spec} {components} label="Workspace navigation" navigation={workspace.navigation} compact />
-            </nav>
-          {:else}
-            <p role="alert">Workspace navigation is unavailable in this catalog. Chat and tools are still available.</p>
+            {#key restored}
+              <svelte:boundary>
+                <Canvas spec={restored} {components} {feeds} actions={$catalog?.actions} label="Last drawing" navigation={workspace.navigation} />
+                {#snippet failed()}<p role="alert">The last drawing could not be displayed.</p>{/snippet}
+              </svelte:boundary>
+            {/key}
           {/if}
           {#if homeRead}<p role="status">{homeRead}</p>{/if}
         {:else if $catalog?.error}
           <p class="panel" role="alert">Canvas and gallery unavailable: {$catalog.error}</p>
-        {:else}
-          <p role="status">Loading workspace components…</p>
         {/if}
       </div>
     {:else if view === 'desktop' && (ownedLink || $desktopIssue)}
@@ -506,11 +457,6 @@
     {/if}
     {#if views.canvas && components?.length}
       <div class="background-frame generated" hidden={view !== 'generated'}>
-        {#if designation?.shown === spec && !choosing}
-          <button type="button" class="choose" onclick={chooseHome}>Use as home</button>
-        {/if}
-        {#if choiceStatus}<p role="status">{choiceStatus}</p>{/if}
-        {#if choiceError}<p role="alert">{choiceError}</p>{/if}
         {#key displayedMessage}
           <Canvas spec={views.canvas} {components} {feeds} {forma} actions={$catalog?.actions}
             invokePlugin={session && committed === spec ? session.call.bind(session) : undefined} />
@@ -527,8 +473,10 @@
     <div class="column" id="workspace-tools" hidden={!toolsOpen} bind:this={toolsPanel}
       tabindex="-1" role="region" aria-label="Gallery & tools">
       {#if session && toolsVisited}
-        {#if hasCanvas && view !== 'generated'}
-          <button type="button" onclick={() => selectView('generated')}>Generated canvas</button>
+        {#if components?.length && ['Stack', 'Heading', 'Link'].every(name => available.has(name))}
+          <nav class="shortcuts" aria-label="Workspace features">
+            <Canvas spec={workspace.spec} {components} label="Workspace navigation" navigation={workspace.navigation} compact />
+          </nav>
         {/if}
         {#if $provisioning}
           <div bind:this={panels.provision} tabindex="-1">
@@ -619,7 +567,7 @@
   {#if chat}
     <ChatDock bind:this={dock} bind:size={chatSize} title="Chat" bottom="{navSpec ? navHeight : 0}px" top="{topHeight}px">
       {#if session}
-        <ChatPanel bind:this={composer} {session} onview={showTurn} oncomplete={saveRendering} ondiscard={discardPreview} />
+        <ChatPanel bind:this={composer} {session} currentCanvas={atHome ? restored : committed} onview={showTurn} oncomplete={saveRendering} ondiscard={discardPreview} />
       {:else}
         <p class="placeholder">Not connected yet.</p>
       {/if}
@@ -693,13 +641,13 @@
     font-weight: 700;
   }
   .home { padding: clamp(1rem, 4vw, 3rem) max(1rem, (100% - 65rem) / 2) 6rem; overflow-wrap: anywhere; }
-  .home nav :global(.stack) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
-  .home nav :global(.heading) { grid-column: 1 / -1; color: var(--pop-blue); text-shadow: 2px 2px 0 var(--pop-yellow); }
-  .home nav :global(.card) { margin: 0; }
-  .home nav :global(.link) { display: block; padding: .6rem .25rem; font-size: 1.15rem; font-weight: 700; }
-  .home nav :global(a.link:hover), .home nav :global(a.link:focus-visible) { background: var(--pop-yellow); }
+  .shortcuts :global(.stack) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
+  .shortcuts :global(.heading) { grid-column: 1 / -1; color: var(--pop-blue); text-shadow: 2px 2px 0 var(--pop-yellow); }
+  .shortcuts :global(.card) { margin: 0; }
+  .shortcuts :global(.link) { display: block; padding: .6rem .25rem; font-size: 1.15rem; font-weight: 700; }
+  .shortcuts :global(a.link:hover), .shortcuts :global(a.link:focus-visible) { background: var(--pop-yellow); }
   .gallery-switch { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .6rem; }
-  .gallery-switch button, .choose {
+  .gallery-switch button {
     border: 3px solid var(--ink);
     background: var(--paper);
     color: var(--ink);
@@ -707,6 +655,5 @@
     padding: .45rem .7rem;
     cursor: pointer;
   }
-  .choose { margin: 1rem; background: var(--pop-yellow); }
   .gallery-switch button[aria-pressed='true'] { background: var(--pop-red); color: var(--paper); }
 </style>

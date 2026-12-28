@@ -54,25 +54,19 @@ export function workspaceFrame(title: string, links: { id: string; label?: strin
   return { root: 'root', elements };
 }
 
-// Keep the sealed pointer itself, never a value read from the current feed.
-const encoder = new TextEncoder();
-function readOnly(value: unknown): boolean {
+// The gallery validates the spec at write time. Require the same sealed profile
+// on restore. Canvas filters events and receives no plugin invocation handler.
+function safeData(value: unknown): boolean {
   if (!value || typeof value !== 'object') return true;
-  if ('$state' in value && Object.hasOwn(value, '$state')) {
-    const path = value.$state;
-    return Object.keys(value).length === 1 && typeof path === 'string' && path.startsWith('/plugins/') &&
-      path.length > '/plugins/'.length && encoder.encode(path).length <= 512 && !/\p{Cc}/u.test(path);
-  }
-  return Object.entries(value).every(([key, child]) => !key.startsWith('$') && !(key === 'src' && child) &&
-    !/^(?:receipt|ledger|trace|tool_results?|capabilities|held_capabilities|__proto__|constructor|prototype)$/iu.test(key) && readOnly(child));
+  return Object.entries(value).every(([key, child]) => !(key === 'src' && child) &&
+    !/^(?:receipt|ledger|trace|tool_results?|capabilities|held_capabilities|__proto__|constructor|prototype)$/iu.test(key) && safeData(child));
 }
 
 export function admittedHome(item: Candidate, pin: string, preview: (spec: Spec) => boolean): Spec {
   const spec = item.spec;
   if (!pin || item.profile_sha256 !== pin || !item.content_hash || !item.spec_hash || !spec?.elements?.[spec.root] ||
-      Object.keys(spec).some(key => key !== 'elements' && key !== 'root') || !preview(spec) ||
+      Object.keys(item.cozo_relations ?? {}).length || !preview(spec) || !safeData(spec.state) ||
       Object.entries(spec.elements).some(([id, element]) => reserved.test(id) || element.type === 'ReceiptCard' ||
-        Object.keys(element).some(key => key !== 'type' && key !== 'props' && key !== 'children') ||
-        !readOnly(element.props))) throw new Error('Home requires a read-only drawing admitted by the current chat catalog.');
+        element.watch || !safeData(element.props))) throw new Error('The saved drawing is not available on this canvas.');
   return spec;
 }
