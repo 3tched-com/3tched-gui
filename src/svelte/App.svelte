@@ -24,6 +24,7 @@
   });
   const referenceView = $derived(path === "/catalog" || path === "/gallery" ? path.slice(1) : null);
   const reference = $derived(referenceView ? findDashboardReference(referenceView) : undefined);
+  let shownSpec = $state.raw<Spec | null>(null);
   let elevation = $state.raw<Elevation | null>(null);
 
   // Approved catalog elements. The chatbot owns the canvas spec. The collapsing
@@ -87,6 +88,11 @@
   }
 
   $effect(() => {
+    referenceView;
+    shownSpec = null;
+  });
+
+  $effect(() => {
     if (gate.state !== "ready") {
       elevation = null;
       return;
@@ -119,7 +125,7 @@
             aria-label="Interface canvas"
           >
             {#if reference?.spec}
-              <SpecRenderer spec={reference.spec} />
+              <SpecRenderer spec={shownSpec ?? reference.spec} />
               {#if runtime.adapter.kind === "remote"}
                 {@const remote = runtime.adapter as DoorChatAdapter}
                 {#if remote.gallery && referenceView}
@@ -128,7 +134,7 @@
                     view={referenceView === "gallery" ? "candidates" : "catalog"}
                     Preview={SpecRenderer}
                     elevate={elevation?.elevate}
-                    onShow={(spec) => runtime.setCanvas(spec)}
+                    onShow={(spec) => (shownSpec = spec)}
                   />{/key}
                 {/if}
               {/if}
