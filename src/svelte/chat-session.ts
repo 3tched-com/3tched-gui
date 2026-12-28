@@ -9,6 +9,7 @@ import { notebookIdFromNamespace } from "../chat/chat-mode";
 import type { DoorChatAdapter } from "../chat/door-chat-adapter";
 import { registerScratchCatalogObject, removeScratchCatalogObject } from "../json-render/references/chat-scratch";
 import { acceptCanvasSpec, validateCanvasSpec } from "../json-render/references/canvas-contract";
+import { findDashboardReference } from "../json-render/references/dashboard-examples";
 import { adoptPromotedEntries, registeredComponent } from "../json-render/references/registered-components";
 import { isValidatedApplicationSpec } from "../json-render/references/application-validation";
 import { reviewTitle, submitHumanReview } from "../chat/review-lanes";
@@ -307,6 +308,10 @@ export class ChatSession {
     };
     await this.prepareCatalog();
     requireCurrent();
+    if (prompt.includes("(route /catalog") || prompt.includes("(route /gallery")) {
+      const page = findDashboardReference(prompt.includes("(route /catalog") ? "catalog" : "gallery");
+      if (page) return { spec: page.spec };
+    }
     const remote = runtime.adapter.kind === "remote" ? (runtime.adapter as DoorChatAdapter) : null;
     const context = runtime.context;
     const catalog =

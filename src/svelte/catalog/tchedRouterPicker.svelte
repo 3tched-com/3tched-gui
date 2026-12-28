@@ -7,8 +7,8 @@
   }: BaseComponentProps<InferComponentProps<ChatCatalog, "tchedRouterPicker">> =
     $props();
   import ModelPicker from "../ModelPicker.svelte";
-  import { getRuntime } from "../runtime.svelte";
-  const runtime = getRuntime();
+  import { tryGetRuntime } from "../runtime.svelte";
+  const runtime = tryGetRuntime();
 </script>
 
-{#key runtime.scopeKey}<ModelPicker />{/key}
+{#if runtime}{#key runtime.scopeKey}<ModelPicker />{/key}{:else}<p role="status">Model selection renders in the live chat session.</p>{/if}

@@ -37,6 +37,7 @@
   let description = $state("");
   let alive = true;
   let loadSequence = 0;
+  let previews = $state.raw<Record<string, { spec?: Spec; error?: string }>>({});
   const section = $derived(view === "candidates" && reviewing ? "suggestions" : view);
   const humanSuggestions = $derived(suggestions.filter((item) => reviewLane(item.title) === "human"));
   const catalogSuggestions = $derived(suggestions.filter((item) => reviewLane(item.title) !== "human"));
@@ -58,6 +59,8 @@
         candidates = before ? [...candidates, ...page.items] : page.items;
         next = page.nextBefore;
         total = page.total;
+        if (!before) previews = {};
+        void Promise.all(page.items.map((item) => loadPreview("candidate", item.candidate_id)));
       } else if (selected === "suggestions") {
         const page = await gallery.listSuggestions(before);
         if (!alive || sequence !== loadSequence) return;
@@ -70,6 +73,8 @@
         entries = before ? [...entries, ...page.items] : page.items;
         next = page.nextBefore;
         total = page.total;
+        if (!before) previews = {};
+        void Promise.all(page.items.map((item) => loadPreview("catalog", item.entry_id)));
       }
     } catch (e) {
       if (alive && sequence === loadSequence)
@@ -91,6 +96,15 @@
     void load(null);
     return () => { alive = false; };
   });
+
+  async function loadPreview(kind: "candidate" | "catalog", id: string) {
+    try {
+      const item = kind === "candidate" ? await gallery.getCandidate(id) : await gallery.getCatalogEntry(id);
+      if (alive) previews = { ...previews, [id]: { spec: item.spec } };
+    } catch (e) {
+      if (alive) previews = { ...previews, [id]: { error: e instanceof Error ? e.message : "This composition could not be previewed." } };
+    }
+  }
 
   function selectReview(value: boolean) {
     reviewing = value;
@@ -234,6 +248,18 @@
             {/if}
             <button disabled={busy || loading} onclick={() => void action("delete", item.candidate_id)}>Delete</button>
           </div>
+          <section class="gallery-item__preview" aria-label={`Preview of ${reviewLabel(item.title)}`}>
+            {#if previews[item.candidate_id]?.spec}
+              <svelte:boundary>
+                <Preview {...previewProps} spec={previews[item.candidate_id].spec!} />
+                {#snippet failed()}<p role="alert">This candidate could not be previewed.</p>{/snippet}
+              </svelte:boundary>
+            {:else if previews[item.candidate_id]?.error}
+              <p role="alert">{previews[item.candidate_id].error}</p>
+            {:else}
+              <p role="status">Loading preview…</p>
+            {/if}
+          </section>
         </li>
       {/each}
     {:else}
@@ -250,6 +276,18 @@
               <button disabled={busy || loading} onclick={() => void action("retire", item.entry_id)}>Retire</button>
             {/if}
           </div>
+          <section class="gallery-item__preview" aria-label={`Preview of ${item.name}`}>
+            {#if previews[item.entry_id]?.spec}
+              <svelte:boundary>
+                <Preview {...previewProps} spec={previews[item.entry_id].spec!} />
+                {#snippet failed()}<p role="alert">This catalog entry could not be previewed.</p>{/snippet}
+              </svelte:boundary>
+            {:else if previews[item.entry_id]?.error}
+              <p role="alert">{previews[item.entry_id].error}</p>
+            {:else}
+              <p role="status">Loading preview…</p>
+            {/if}
+          </section>
         </li>
       {/each}
     {/if}

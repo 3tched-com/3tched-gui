@@ -1,5 +1,6 @@
 import type { Spec } from "@json-render/core";
 import manifest from "../../../references/operation-dashboard-ui-07/manifest.json";
+import { catalogReferenceSpec, galleryReferenceSpec } from "./chat-catalog-examples";
 
 type Element = Spec["elements"][string];
 const element = (type: string, props: Record<string, unknown>): Element => ({ type, props });
@@ -19,8 +20,8 @@ const tree = (title: string, labels: string[]) => element("dashboardTree", { tit
 const examples: Record<string, Element[]> = {
   chat: [form("Conversation", ["Session ID", "Message"], "textarea"), log("Conversation transcript"), code("Structured response", { message: "Example assistant reply" })],
   accountability: [form("Accountability search", ["Ask about the chatbot's reasoning", "Semantic search"]), table("Episodes", ["Time", "Goal", "Outcome", "Evidence"], [["Example 09:00", "Inspect state", "Read only", "Example trace"]]), log("Reasoning and decisions")],
-  catalog: [table("Approved UI models", ["Name", "Component", "Schema hash", "Status"], [["Example metric", "dashboardMetric", "Example hash", "Reference only"]]), code("Composition", { type: "dashboardMetric", props: { label: "Example", value: "12" } })],
-  gallery: [tabs("Gallery", ["Candidates", "Preview"]), table("Generated candidates", ["Name", "Source", "Schema hash", "Review state"], [["Example status card", "Catalog", "Example hash", "Unreviewed"]]), status("Preview", "A visual example is not approval to execute a method.")],
+  catalog: [],
+  gallery: [],
   generate: [facts("Catalog + Zerolang pattern", [["Input", "Admitted schema"], ["Output", "Component composition"], ["Review", "Validate against current catalog"]]), code("Example element", { type: "dashboardStatus", props: { label: "Preview", tone: "info" } })],
   "antigravity-llm": [status("Projection", "Static projection reference"), table("Projection models", ["Model", "Source", "Status"]), code("Projection state", { kind: "reference", live: false })],
   overview: [metric("Connected peers", "3"), progress("CPU", 24), progress("Memory", 48), progress("Storage", 62), facts("Gateway Access", [["Transport", "D-Bus through the admitted door"], ["Status", "Not queried"]]), table("Components", ["Component", "Status"]), element("dashboardBarChart", { title: "Event Distribution", bars: [{ label: "State", value: 60 }, { label: "Method", value: 30 }, { label: "Signal", value: 10 }] }), table("Connected Peers", ["Client ID", "Type", "Protocol", "Duration", "Streams"]), code("Raw System Stats", { source: "example", live: false }), log("Event tape")],
@@ -62,12 +63,16 @@ const examples: Record<string, Element[]> = {
 };
 
 export const dashboardReferences = manifest.menu_items.map(item => {
+  const header = { type: "pageHeader", props: { title: item.label, subtitle: `${item.section} · static UI reference` } };
+  const reference = status("Static reference", "Illustrative data only. Layout adapted from operation-dashboard-ui-07; no live state or operational actions.");
+  if (item.id === "catalog") return { ...item, spec: catalogReferenceSpec(header, reference) };
+  if (item.id === "gallery") return { ...item, spec: galleryReferenceSpec(header, reference) };
   const parts = item.placeholder ? [status("Coming Soon in the source", "This menu item had no page implementation to extract.", "warning")] : examples[item.id];
   if (!parts) throw new Error(`Missing reference composition: ${item.id}`);
   const elements: Spec["elements"] = {
     root: { type: "container", props: {}, children: ["header", "reference", ...parts.map((_, i) => `section-${i}`)] },
-    header: { type: "pageHeader", props: { title: item.label, subtitle: `${item.section} · static UI reference` } },
-    reference: status("Static reference", "Illustrative data only. Layout adapted from operation-dashboard-ui-07; no live state or operational actions."),
+    header,
+    reference,
   };
   parts.forEach((part, i) => { elements[`section-${i}`] = part; });
   return { ...item, spec: { root: "root", elements } as Spec };

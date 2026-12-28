@@ -115,7 +115,12 @@
     const requestEpoch = epoch;
     const request = (requests.get(view) ?? 0) + 1;
     requests.set(view, request);
-    const candidateId = bookmarks.views[view];
+    const catalogPage = view === "catalog" || view === "gallery";
+    if (catalogPage && bookmarks.views[view]) {
+      delete bookmarks.views[view];
+      writeShellBookmarks(scope, bookmarks);
+    }
+    const candidateId = catalogPage ? undefined : bookmarks.views[view];
     setStatus(view, candidateId ? "restoring" : "generating");
     const current = () => alive && epoch === requestEpoch && currentScope === scope && requests.get(view) === request;
     try {

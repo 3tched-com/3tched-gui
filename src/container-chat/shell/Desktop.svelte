@@ -233,11 +233,13 @@
     return Object.values(view.elements).every(el => available.has(el.type));
   }
   let homeRevision = $state(0);
+  const galleryForma = $derived($context?.mode != null && $context.mode !== 'ui_render');
   setGallery(() => ({
     api: galleryApi!, components: components!, feeds, canPreview,
+    forma: galleryForma,
     ondelete: () => { homeRevision++; },
     show: (shown) => {
-      viewMode = undefined;
+      viewMode = $context?.mode;
       spec = shown;
       selectView('generated');
     }

@@ -1282,6 +1282,15 @@ select:focus-visible {
   gap: 6px;
 }
 
+.gallery-item__preview {
+  flex: 1 1 100%;
+  min-width: 0;
+  overflow: auto;
+  border: 1px solid var(--line);
+  padding: 8px;
+  background: var(--panel);
+}
+
 .gallery-item button,
 .gallery-more,
 .workspace-save {

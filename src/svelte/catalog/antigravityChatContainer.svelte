@@ -1,7 +1,7 @@
 <script lang="ts">
   import Chat from "../Chat.svelte";
   import Workspace from "../Workspace.svelte";
-  import { getRuntime } from "../runtime.svelte";
+  import { tryGetRuntime } from "../runtime.svelte";
   import { getSession } from "../session-context";
   import { getBoundProp, type BaseComponentProps } from "@json-render/svelte";
   import type { InferComponentProps } from "@json-render/core";
@@ -12,8 +12,8 @@
   }: BaseComponentProps<
     InferComponentProps<ChatCatalog, "antigravityChatContainer">
   > = $props();
-  const runtime = getRuntime(),
-    session = getSession();
+  const runtime = tryGetRuntime();
+  const session = runtime ? getSession() : undefined;
   const open = getBoundProp<boolean | null>(
     () => props.open,
     () => bindings?.open,
@@ -23,6 +23,7 @@
   const collapsed = $derived(docked && !open.current);
 </script>
 
+{#if runtime && session}
 <div
   class="sc-chat-layer"
   class:sc-chat-layer--docked={docked}
@@ -49,3 +50,6 @@
       />{/if}
   </div>
 </div>
+{:else}
+  <p role="status">The chatbot frame renders in the live chat session.</p>
+{/if}

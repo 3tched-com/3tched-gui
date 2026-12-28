@@ -8,9 +8,13 @@
     $props();
   import ModeStrip from "../ModeStrip.svelte";
   import KnowledgeStrip from "../KnowledgeStrip.svelte";
-  import { getRuntime } from "../runtime.svelte";
-  const runtime = getRuntime();
+  import { tryGetRuntime } from "../runtime.svelte";
+  const runtime = tryGetRuntime();
 </script>
 
-<ModeStrip adapter={runtime.adapter} onContextChange={runtime.setChatContext} />
-<KnowledgeStrip adapter={runtime.adapter} />
+{#if runtime}
+  <ModeStrip adapter={runtime.adapter} onContextChange={runtime.setChatContext} />
+  <KnowledgeStrip adapter={runtime.adapter} />
+{:else}
+  <p role="status">Chat mode selection renders in the live chat session.</p>
+{/if}

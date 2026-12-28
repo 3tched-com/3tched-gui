@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import type { Spec } from '@json-render/svelte';
   import type { BaseComponentProps } from '@json-render/svelte';
   import { getGallery, isHome, type Candidate, type CandidateSummary, type EntrySummary } from '../app/gallery';
   import Canvas from '../canvas/Canvas.svelte';
@@ -17,6 +18,7 @@
   let status = $state('');
   let alive = true;
   const privateView = $derived(props.view === 'candidates');
+  let previews = $state.raw<Record<string, { spec?: Spec; error?: string }>>({});
 
   async function run(action: () => Promise<void>) {
     if (busy || !alive) return;
@@ -28,11 +30,46 @@
     finally { busy = false; }
   }
 
+  async function previewCandidate(item: CandidateSummary) {
+    try {
+      const candidate = await api.getCandidate(item);
+      if (!alive) return;
+      if (!context().canPreview(candidate.spec)) {
+        previews = { ...previews, [item.candidate_id]: { error: 'This canvas contains components unavailable in this browser.' } };
+        return;
+      }
+      previews = { ...previews, [item.candidate_id]: { spec: candidate.spec } };
+    } catch (e) {
+      if (alive) previews = { ...previews, [item.candidate_id]: { error: e instanceof Error ? e.message : 'This candidate could not be previewed.' } };
+    }
+  }
+
+  async function previewEntry(item: EntrySummary) {
+    try {
+      const entry = await api.getCatalogEntry(item.entry_id);
+      if (!alive) return;
+      if (!context().canPreview(entry.spec)) {
+        previews = { ...previews, [item.entry_id]: { error: 'This canvas contains components unavailable in this browser.' } };
+        return;
+      }
+      previews = { ...previews, [item.entry_id]: { spec: entry.spec } };
+    } catch (e) {
+      if (alive) previews = { ...previews, [item.entry_id]: { error: e instanceof Error ? e.message : 'This catalog entry could not be previewed.' } };
+    }
+  }
+
   async function load(cursor?: string) {
     if (!alive) return;
     const page = privateView ? await api.listCandidates(cursor) : await api.listCatalog(cursor);
-    if ('candidates' in page) candidates = cursor ? [...candidates, ...page.candidates] : page.candidates;
-    else entries = cursor ? [...entries, ...page.entries] : page.entries;
+    if ('candidates' in page) {
+      candidates = cursor ? [...candidates, ...page.candidates] : page.candidates;
+      if (!cursor) previews = {};
+      void Promise.all(page.candidates.map(previewCandidate));
+    } else {
+      entries = cursor ? [...entries, ...page.entries] : page.entries;
+      if (!cursor) previews = {};
+      void Promise.all(page.entries.map(previewEntry));
+    }
     before = page.next_before ?? undefined;
     total = page.total;
   }
@@ -81,11 +118,23 @@
             });
           }
         }}>Delete</button>
+        <div class="preview" aria-label={`Preview of ${item.name}`}>
+          {#if previews[item.candidate_id]?.spec}
+            <svelte:boundary>
+              <Canvas spec={previews[item.candidate_id].spec} components={context().components} feeds={context().feeds} label={`Preview of ${item.name}`} compact forma={context().forma} />
+              {#snippet failed()}<p role="alert">This candidate could not be previewed.</p>{/snippet}
+            </svelte:boundary>
+          {:else if previews[item.candidate_id]?.error}
+            <p role="alert">{previews[item.candidate_id].error}</p>
+          {:else}
+            <p role="status">Loading preview…</p>
+          {/if}
+        </div>
         {#if reviewed?.candidate_id === item.candidate_id}
           {@const candidate = reviewed}
           <div class="review">
             <svelte:boundary>
-              <Canvas spec={candidate.spec} components={context().components} feeds={context().feeds} label="Publication preview" compact />
+              <Canvas spec={candidate.spec} components={context().components} feeds={context().feeds} label="Publication preview" compact forma={context().forma} />
               {#if candidate.description}<p>{candidate.description}</p>{/if}
               {#if isHome(candidate)}
                 <p>This copy is a private home choice and cannot be published here.</p>
@@ -123,6 +172,18 @@
             void run(async () => { await api.retireCatalogEntry(item.entry_id); await load(); });
           }
         }}>Retire</button>
+        <div class="preview" aria-label={`Preview of ${item.name}`}>
+          {#if previews[item.entry_id]?.spec}
+            <svelte:boundary>
+              <Canvas spec={previews[item.entry_id].spec} components={context().components} feeds={context().feeds} label={`Preview of ${item.name}`} compact forma={context().forma} />
+              {#snippet failed()}<p role="alert">This catalog entry could not be previewed.</p>{/snippet}
+            </svelte:boundary>
+          {:else if previews[item.entry_id]?.error}
+            <p role="alert">{previews[item.entry_id].error}</p>
+          {:else}
+            <p role="status">Loading preview…</p>
+          {/if}
+        </div>
       </article>
     {:else}
       {#if !busy && !error}<p>No published entries.</p>{/if}
@@ -137,7 +198,8 @@
   header, article { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; padding: .6rem 0; }
   article { border-top: 2px solid var(--ink); overflow-wrap: anywhere; }
   strong, h2 { margin: 0 auto 0 0; }
-  .review { flex: 1 1 100%; min-width: 0; overflow: auto; }
+  .review, .preview { flex: 1 1 100%; min-width: 0; overflow: auto; }
+  .preview { border: 2px solid var(--ink); padding: .6rem; background: var(--paper, #fff); }
   button { cursor: pointer; border: 2px solid var(--ink); background: var(--pop-yellow); color: var(--ink); padding: .35rem .6rem; font-weight: 700; }
   button:disabled { cursor: default; opacity: .6; }
 </style>

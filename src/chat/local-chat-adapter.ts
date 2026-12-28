@@ -1,5 +1,6 @@
 import { referenceChatResponse } from "../json-render/references/reference-chat";
-import { localMenuSpec } from "../json-render/navigation/manifest";
+import { findDashboardReference } from "../json-render/references/dashboard-examples";
+import { localMenuSpec, PAGE_REQUEST } from "../json-render/navigation/manifest";
 import type { Spec } from "@json-render/core";
 import type {
   ChatAdapter,
@@ -254,6 +255,19 @@ export function createLocalChatAdapter(delayMilliseconds = 420): ChatAdapter {
       assertSelection(request.route);
       const menu = localMenuSpec(request.message);
       if (menu) return { message: { id: responseId(), role: "agent", content: "" }, canvasSpec: menu };
+      if (request.message.startsWith(PAGE_REQUEST)) {
+        const page = request.message.includes("(route /catalog")
+          ? findDashboardReference("catalog")
+          : request.message.includes("(route /gallery")
+            ? findDashboardReference("gallery")
+            : undefined;
+        if (page) {
+          return {
+            message: { id: responseId(), role: "agent", content: `${page.label}: rendered catalog reference.` },
+            canvasSpec: page.spec,
+          };
+        }
+      }
       await wait(delayMilliseconds);
       const subject = summarize(request.message);
 

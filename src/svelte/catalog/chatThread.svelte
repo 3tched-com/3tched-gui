@@ -18,6 +18,7 @@
   );
 </script>
 
+{#if session}
 <div class="message-thread">
   {#each messages as message (message.id)}<article
       class={`message message--${message.role}`}
@@ -28,3 +29,6 @@
       <p>{message.content}</p>
     </article>{/each}
 </div>
+{:else}
+  <p role="status">The conversation thread renders in the live chat session.</p>
+{/if}

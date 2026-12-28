@@ -146,4 +146,5 @@ export const [getGallery, setGallery] = createContext<() => {
   canPreview: (spec: Spec) => boolean;
   show: (spec: Spec) => void;
   ondelete: () => void;
+  forma: boolean;
 }>();

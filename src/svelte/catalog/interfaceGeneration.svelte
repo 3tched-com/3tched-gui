@@ -2,15 +2,16 @@
   import type { BaseComponentProps } from "@json-render/svelte";
   import type { InferComponentProps } from "@json-render/core";
   import type { ChatCatalog } from "../../json-render/catalog/chat-catalog";
-  import { getRuntime } from "../runtime.svelte";
+  import { tryGetRuntime } from "../runtime.svelte";
   let { ..._props }: BaseComponentProps<
     InferComponentProps<ChatCatalog, "interfaceGeneration">
   > = $props();
-  const runtime = getRuntime();
+  const runtime = tryGetRuntime();
   let maxTurnSecs = $state(300);
   const maxTurnMs = () => Math.min(900, Math.max(10, Math.round(Number(maxTurnSecs) || 0))) * 1000;
 </script>
 
+{#if runtime}
 <section aria-label="Post-login interface" aria-busy={runtime.interfacePending}>
   {#if runtime.interfacePending}
     <p role="status">The chatbot is generating your interface…</p>
@@ -33,3 +34,6 @@
     <p role="status">Waiting for the authenticated chat context…</p>
   {/if}
 </section>
+{:else}
+  <p role="status">Interface generation renders in the live chat session.</p>
+{/if}
