@@ -240,7 +240,9 @@
     return names;
   });
   function canPreview(view: Spec) {
-    return Object.values(view.elements).every(el => available.has(el.type));
+    return Object.hasOwn(view.elements, view.root) && Object.values(view.elements).every(el =>
+      available.has(el.type) && (!el.children || el.children.every(id => Object.hasOwn(view.elements, id)))
+    );
   }
   let homeRevision = $state(0);
   const galleryForma = $derived($context?.mode != null && $context.mode !== 'ui_render');
