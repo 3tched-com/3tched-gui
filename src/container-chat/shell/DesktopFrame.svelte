@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { get } from 'svelte/store';
+  import { watchPainting } from './painting';
   import { JsonUIProvider, Renderer, type BaseComponentProps, type Spec } from '@json-render/svelte';
   import { getDesktopSession } from '../app/session';
   import { setDesktopActionDispatcher } from '../desktop/action-context';
@@ -10,7 +10,7 @@
   const session = getDesktopSession()();
   const surface = session?.desktopSurface;
   const issue = session?.desktopIssue;
-  const link = session && get(session.desktopLink);
+  const link = session?.desktopLink;
   let canvas: HTMLCanvasElement;
   let visible = $state(false);
   let controls = $state(false);
@@ -18,16 +18,41 @@
   let note = $state('Opening the desktop');
 
   setDesktopActionDispatcher((action, params) => {
-    if (session && link && get(session.desktopLink) === link) link.sendAction(action, params);
+    $link?.sendAction(action, params);
   });
 
   onMount(() => {
-    if (!link) return;
-    const detachSpec = link.attachSpec(next => { spec = next; }, next => { note = next; });
-    const detachScreen = link.attachScreen(canvas, shown => {
+    if (!session) return;
+    let painting = true;
+    const update = () => session.setDesktopVisible(painting && !document.hidden);
+    const pause = () => session.setDesktopVisible(false);
+    update();
+    document.addEventListener('visibilitychange', update);
+    window.addEventListener('pagehide', pause);
+    window.addEventListener('pageshow', update);
+    const stopWatching = watchPainting(now => { painting = now; update(); });
+    return () => {
+      stopWatching();
+      document.removeEventListener('visibilitychange', update);
+      window.removeEventListener('pagehide', pause);
+      window.removeEventListener('pageshow', update);
+      pause();
+    };
+  });
+
+  $effect(() => {
+    const active = $link;
+    if (!active) return;
+    const detachSpec = active.attachSpec(next => { spec = next; }, next => { note = next; });
+    const detachScreen = active.attachScreen(canvas, shown => {
       visible = shown;
     }, () => session?.noteDesktopFrame());
-    return () => { detachSpec(); detachScreen(); };
+    return () => {
+      detachSpec();
+      detachScreen();
+      visible = controls = false;
+      spec = null;
+    };
   });
 </script>
 
@@ -44,7 +69,7 @@
   {/if}
   <div class="screen">
     <canvas bind:this={canvas} width="0" height="0" hidden={!visible} aria-label="Live XFCE desktop">Live XFCE desktop</canvas>
-    {#if !visible}<p role="status">{(!link && $issue) || note}</p>{/if}
+    {#if !visible}<p role="status">{(!$link && $issue) || note}</p>{/if}
   </div>
 </section>
 

@@ -1,5 +1,4 @@
 <script lang="ts" module>
-  import { watchPainting } from './painting';
   import { defineCatalog } from '@json-render/core';
   import { defineRegistry, JsonUIProvider, Renderer, schema } from '@json-render/svelte';
   import { z } from 'zod';
@@ -94,22 +93,23 @@
   import ChatDock, { type DockSize } from './ChatDock.svelte';
   import TopBar from './TopBar.svelte';
   import { builtInSkeleton, splitSpec, type Slot } from './skeleton';
-  import type { DesktopLink } from '../app/desktop-link';
   import type { Session } from '../app/session';
   import type { ChatMode } from '../../chat/chat-mode';
   import '../canvas/forma.css';
   import { toStateTree } from '../state/reducer';
   import type { Spec } from '@json-render/svelte';
   let { session = null, openChat = false }: { session?: Session | null; openChat?: boolean } = $props();
-  // Specs are replaced wholesale, never mutated: keep them out of deep
-  // reactive proxies so a streamed rebuild does not pay proxy traversal
-  // over the whole element tree on every chunk.
-  let spec = $state.raw<Spec | null>(null);
-  // A gallery preview has no originating turn. A mode change must never
-  // restyle a generator response as an ordinary chat response or vice versa.
-  let viewMode = $state<ChatMode>();
+  // Only the host can supply a desktop attachment. A drawing cannot request
+  // one by naming a component, and no replaced item stays mounted.
+  const desktopFrame = Symbol('DesktopFrame');
+  type Drawing = { spec: Spec; mode?: ChatMode; messageId?: string; complete?: boolean };
+  type CanvasItem = Drawing | typeof desktopFrame;
+  let current = $state.raw<CanvasItem>();
+  let restored = $state.raw<Spec>();
+  const drawing = $derived(current === desktopFrame ? undefined : current);
+  const spec = $derived(current === undefined ? restored : drawing?.spec);
   const context = $derived(session?.context);
-  const forma = $derived(viewMode !== undefined && viewMode !== 'ui_render' && viewMode === $context?.mode);
+  const forma = $derived(drawing?.mode !== undefined && drawing.mode !== 'ui_render' && drawing.mode === $context?.mode);
   // Gallery mutations happen once on a completed render, never on a partial patch.
   let galleryRevision = $state(0);
   let saveStatus = $state.raw<{ gallery: Gallery; message: string; error?: boolean }>();
@@ -117,16 +117,11 @@
   const canvasPin = $derived(session?.canvasPin);
   const catalog = $derived(session?.catalog);
   const provisioning = $derived(session?.provisioning);
-  // The desktop is whatever the link carries. The sealed surface member only
-  // declares it (and names the frame); it must not decide whether it shows.
   const desktopDeclared = $derived(session?.desktopSurface);
-  const desktopIssue = $derived(session?.desktopIssue);
   const sealsSurface = $derived(session?.sealsSurface);
   const livelogSurface = $derived(session?.livelogSurface);
   const routingSurface = $derived(session?.routingSurface);
   const grantSurface = $derived(session?.grantSurface);
-  let ownedLink = $state<DesktopLink | null>(null);
-  let view = $state<'home' | 'generated' | 'desktop'>('home');
   let toolsOpen = $state(false);
   let toolsVisited = $state(false);
   let galleryView = $state<'candidates' | 'catalog'>('candidates');
@@ -158,51 +153,49 @@
       void tick().then(() => toolsPanel?.focus());
     } else showProvisioning = false;
   }
-  function selectView(next: typeof view) {
-    toolsOpen = false;
-    pickerOpen = false;
-    view = next;
-    void tick().then(() => content?.focus());
-  }
-  function home() {
-    chatSize = 'min';
-    selectView('home');
-  }
-  // A streaming turn rebuilds its spec per chunk. Apply the latest spec
-  // at most once per animation frame; intermediate patches are superseded
-  // before they can trigger layout.
-  let pendingTurn: { next: Spec; mode: ChatMode; messageId: string } | undefined;
-  let displayedMessage = $state<string>();
-  let committed = $state.raw<Spec>();
-  let previous: { spec: Spec | null; mode?: ChatMode; messageId?: string } | undefined;
-  function discardPreview(messageId: string) {
-    if (pendingTurn?.messageId === messageId) pendingTurn = undefined;
-    if (displayedMessage !== messageId || !previous) return;
-    spec = previous.spec;
-    displayedMessage = previous.messageId;
-    viewMode = previous.mode;
-    previous = undefined;
-    if (!spec && view === 'generated') view = 'home';
-  }
+  let revision = 0;
+  let pendingTurn: Drawing | undefined;
+  // Keep the item, never its mounted renderer or live attachment. A failed
+  // preview over the desktop remounts DesktopFrame with a fresh connection.
+  let previous: CanvasItem | undefined;
   let turnFrame = 0;
   onDestroy(() => {
     if (turnFrame) cancelAnimationFrame(turnFrame);
   });
+
+  function replaceCanvas(item?: CanvasItem) {
+    revision++;
+    pendingTurn = previous = undefined;
+    current = item;
+    toolsOpen = pickerOpen = false;
+    void tick().then(() => content?.focus());
+  }
+  function home() {
+    chatSize = 'min';
+    replaceCanvas();
+  }
+  function discardPreview(messageId: string) {
+    if (pendingTurn?.messageId === messageId) pendingTurn = undefined;
+    if (drawing?.messageId !== messageId || drawing.complete) return;
+    current = previous;
+    previous = undefined;
+  }
+
+  // Coalesce patches, not selections. A later selection supersedes an
+  // unpainted patch; the next actual render can in turn replace anything.
   function showTurn(next: Spec, mode: ChatMode, messageId: string) {
-    pendingTurn = { next, mode, messageId };
+    revision++;
+    pendingTurn = { spec: next, mode, messageId };
     if (turnFrame) return;
     turnFrame = requestAnimationFrame(() => {
       turnFrame = 0;
       const turn = pendingTurn;
       pendingTurn = undefined;
       if (!turn) return;
-      if (turn.messageId !== displayedMessage) previous = { spec, mode: viewMode, messageId: displayedMessage };
-      viewMode = turn.mode;
-      spec = turn.next;
-      if (turn.messageId !== displayedMessage) {
-        displayedMessage = turn.messageId;
-        if (view === 'home' && !toolsOpen) view = 'generated';
-      }
+      if (turn.complete) previous = undefined;
+      else if (turn.messageId !== drawing?.messageId) previous = current;
+      current = turn;
+      toolsOpen = pickerOpen = false;
     });
   }
   setProvisioning(() => $provisioning!);
@@ -218,12 +211,16 @@
     if (!s) return;
     feeds = toStateTree(s.feeds);
     const stopFeeds = s.onFeeds((state) => (feeds = toStateTree(state)));
-    const stopDesktop = s.watchDesktop(() => selectView('desktop'));
-    const stopLink = s.desktopLink.subscribe(value => { ownedLink = value; });
+    const stopDesktop = s.watchDesktop(open => {
+      if (open) replaceCanvas(desktopFrame);
+      else {
+        if (previous === desktopFrame) previous = undefined;
+        if (current === desktopFrame) current = undefined;
+      }
+    });
     return () => {
       stopFeeds();
       stopDesktop();
-      stopLink();
     };
   });
   const skeleton = builtInSkeleton;
@@ -246,19 +243,17 @@
   }
   let homeRevision = $state(0);
   const galleryForma = $derived($context?.mode != null && $context.mode !== 'ui_render');
-  setGallery(() => ({
-    api: galleryApi!, components: components!, feeds, canPreview,
-    forma: galleryForma,
-    ondelete: () => { homeRevision++; },
-    show: (shown) => {
-      viewMode = $context?.mode;
-      displayedMessage = undefined;
-      committed = undefined;
-      spec = shown;
-      selectView('generated');
-    }
-  }));
-  let restored = $state.raw<Spec>();
+  setGallery(() => {
+    const requestedAt = revision;
+    return {
+      api: galleryApi!, components: components!, feeds, canPreview,
+      forma: galleryForma,
+      ondelete: () => { homeRevision++; },
+      show: shown => {
+        if (requestedAt === revision) replaceCanvas({ spec: shown, mode: $context?.mode });
+      }
+    };
+  });
   let homeRead = $state('');
   let latestDrawing: Spec | undefined;
   let readController: AbortController | undefined;
@@ -284,7 +279,8 @@
   });
 
   async function saveRendering(next: Spec) {
-    committed = next;
+    // ChatPanel publishes the final flat spec immediately before this callback.
+    if (pendingTurn?.spec === next) pendingTurn.complete = true;
     const gallery = galleryApi;
     if (!gallery) return;
     const pin = $canvasPin;
@@ -317,32 +313,8 @@
   const picker = $derived(drawer('model_mode'));
   const chat = $derived(drawer('chat'));
   const nav = $derived(skeleton.slots.find((s): s is Row => s.kind === 'row'));
-  const views = $derived(splitSpec(spec, nav ? [nav.id] : []));
-  const hasCanvas = $derived(!!views.canvas && !!components?.length);
-  $effect(() => {
-    const s = session;
-    if (!s) return;
-    if (view !== 'desktop') {
-      s.setDesktopVisible(false);
-      return;
-    }
-    let painting = true;
-    const update = () => s.setDesktopVisible(painting && !document.hidden);
-    const pause = () => s.setDesktopVisible(false);
-    update();
-    document.addEventListener('visibilitychange', update);
-    window.addEventListener('pagehide', pause);
-    window.addEventListener('pageshow', update);
-    const stopWatching = watchPainting(now => { painting = now; update(); });
-    return () => {
-      stopWatching();
-      document.removeEventListener('visibilitychange', update);
-      window.removeEventListener('pagehide', pause);
-      window.removeEventListener('pageshow', update);
-    };
-  });
-  const atHome = $derived(view === 'home' || (view === 'desktop' && !ownedLink && !$desktopIssue));
-  const navSpec = $derived(view === 'generated' && nav ? (views.slots[nav.id] ?? null) : null);
+  const views = $derived(splitSpec(spec ?? null, nav ? [nav.id] : []));
+  const navSpec = $derived(nav ? (views.slots[nav.id] ?? null) : null);
   // The skeleton's open flags are the starting state; the user's changes stay in memory.
   let pickerOpen = $state(false);
   let chatSize = $state<DockSize>('min');
@@ -380,7 +352,6 @@
     if (session) {
       if (chat) add('chat', () => void dock.expand(), 'Chat');
       if (picker) add('settings', () => topBar.showSettings(), 'Settings');
-      if (hasCanvas) add('generated', () => selectView('generated'), 'Generated canvas');
       if (galleryApi) {
         add('gallery', () => openTools('candidates'), 'My candidates');
         add('catalog', () => openTools('catalog'), 'Shared catalog');
@@ -430,43 +401,30 @@
     {/if}
   </div>
   <main class="canvas" aria-label="Workspace" bind:this={content} tabindex="-1">
-    {#if atHome}
-      <div class="background-frame generated home">
-        {#if components?.length}
-          {#if restored}
-            {#key restored}
-              <svelte:boundary>
-                <Canvas spec={restored} {components} {feeds} actions={$catalog?.actions} label="Last drawing" navigation={workspace.navigation} />
-                {#snippet failed()}<p role="alert">The last drawing could not be displayed.</p>{/snippet}
-              </svelte:boundary>
-            {/key}
-          {/if}
-          {#if homeRead}<p role="status">{homeRead}</p>{/if}
-        {:else if $catalog?.error}
-          <p class="panel" role="alert">Canvas and gallery unavailable: {$catalog.error}</p>
-        {/if}
-      </div>
-    {:else if view === 'desktop' && (ownedLink || $desktopIssue)}
-      {#key ownedLink}
-        <div class="background-frame" data-declared={$desktopDeclared ? 'yes' : 'no'}>
+    {#key drawing?.messageId ?? current ?? restored}
+      <div class="background-frame" class:generated={current !== desktopFrame}>
+        {#if current === desktopFrame}
           <JsonUIProvider>
             <Renderer {registry} spec={{ root: 'desktop', elements: {
               desktop: { type: 'DesktopFrame', props: {} }
             } }} />
           </JsonUIProvider>
-        </div>
-      {/key}
-    {/if}
-    {#if views.canvas && components?.length}
-      <div class="background-frame generated" hidden={view !== 'generated'}>
-        {#key displayedMessage}
-          <Canvas spec={views.canvas} {components} {feeds} {forma} actions={$catalog?.actions}
-            invokePlugin={session && committed === spec ? session.call.bind(session) : undefined} />
-        {/key}
+        {:else if views.canvas && components?.length}
+          <svelte:boundary>
+            <Canvas spec={views.canvas} {components} {feeds} {forma} actions={$catalog?.actions}
+              label={drawing ? 'Canvas' : 'Last drawing'} navigation={drawing ? undefined : workspace.navigation}
+              invokePlugin={session && drawing?.complete ? session.call.bind(session) : undefined} />
+            {#snippet failed()}<p role="alert">The drawing could not be displayed.</p>{/snippet}
+          </svelte:boundary>
+        {:else if $catalog?.error}
+          <p class="panel" role="alert">Canvas and gallery unavailable: {$catalog.error}</p>
+        {:else if drawing}
+          <p class="panel" role="status">Loading the sealed catalog for the canvas…</p>
+        {:else if homeRead}
+          <p role="status">{homeRead}</p>
+        {/if}
       </div>
-    {:else if view === 'generated'}
-      <p class="panel" role="status">{$catalog?.error || 'Loading the sealed catalog for the canvas…'}</p>
-    {/if}
+    {/key}
     {#if session}
       <button class="tools" type="button" aria-expanded={toolsOpen} aria-controls="workspace-tools" onclick={toggleTools}>
         {toolsOpen ? 'Hide tools' : 'Gallery & tools'}
@@ -569,7 +527,7 @@
   {#if chat}
     <ChatDock bind:this={dock} bind:size={chatSize} title="Chat" bottom="{navSpec ? navHeight : 0}px" top="{topHeight}px">
       {#if session}
-        <ChatPanel bind:this={composer} {session} currentCanvas={atHome ? restored : committed} onview={showTurn} oncomplete={saveRendering} ondiscard={discardPreview} />
+        <ChatPanel bind:this={composer} {session} currentCanvas={current === undefined || drawing?.complete ? spec : undefined} onview={showTurn} oncomplete={saveRendering} ondiscard={discardPreview} />
       {:else}
         <p class="placeholder">Not connected yet.</p>
       {/if}
@@ -642,7 +600,6 @@
     margin: 1rem;
     font-weight: 700;
   }
-  .home { padding: clamp(1rem, 4vw, 3rem) max(1rem, (100% - 65rem) / 2) 6rem; overflow-wrap: anywhere; }
   .shortcuts :global(.stack) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
   .shortcuts :global(.heading) { grid-column: 1 / -1; color: var(--pop-blue); text-shadow: 2px 2px 0 var(--pop-yellow); }
   .shortcuts :global(.card) { margin: 0; }

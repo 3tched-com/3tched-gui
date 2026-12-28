@@ -230,12 +230,12 @@ export class Session {
   private desktopLinkBox = writable<DesktopLink | null>(null);
   private manualClose = false;
   private desktopVisible = false;
-  private selectDesktopBackground?: () => void;
+  private selectDesktopBackground?: (open: boolean) => void;
   private desktopBlock?: keyof typeof desktopHoldReason;
   private retryDelay?: AbortController;
   private opening = false;
   private desktopFrames = 0;
-  /** The Open action's socket. Rerendering the chatbot does not clear it. */
+  /** The attachment owned by the mounted DesktopFrame. */
   readonly desktopLink = readonly(this.desktopLinkBox);
   private confirmationsBox = writable<Proposal[]>([]);
   /** The caller's own open proposals. Only the private, mounted confirmations subscription writes this. */
@@ -338,7 +338,7 @@ export class Session {
   }
 
   /** Subscribe to the mounted private desktop publication. Chat frames cannot update it. */
-  watchDesktop(selectBackground?: () => void): () => void {
+  watchDesktop(selectBackground?: (open: boolean) => void): () => void {
     this.selectDesktopBackground = selectBackground;
     const controller = new AbortController();
     this.desktopUnavailableBox.set(false);
@@ -456,9 +456,10 @@ export class Session {
     this.desktopIssueBox.set(desktopHoldReason[reason]);
     this.retryDelay?.abort();
     get(this.desktopLinkBox)?.close();
+    if (reason === 'off') this.selectDesktopBackground?.(false);
   }
 
-  /** Only the selected, visible background holds a desktop attachment. */
+  /** Only a mounted, visible DesktopFrame holds a desktop attachment. */
   setDesktopVisible(visible: boolean): void {
     if (this.desktopVisible === visible) return;
     this.desktopVisible = visible;
@@ -472,7 +473,7 @@ export class Session {
   /** The Settings Open action also permits a fresh on-demand start after a session ended. */
   openDesktop(): void {
     this.manualClose = false;
-    this.selectDesktopBackground?.();
+    this.selectDesktopBackground?.(true);
     if (this.desktopBlock === 'ended') this.desktopBlock = undefined;
     this.resumeDesktop();
   }
@@ -519,6 +520,7 @@ export class Session {
     this.retryDelay?.abort();
     get(this.desktopLinkBox)?.close();
     this.desktopLinkBox.set(null);
+    this.selectDesktopBackground?.(false);
   }
 
   /** A frame arrived: the carrier works, so the backoff starts over. */

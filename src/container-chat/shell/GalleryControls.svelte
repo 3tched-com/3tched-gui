@@ -7,7 +7,7 @@
 
   let { props }: BaseComponentProps<{ view: 'candidates' | 'catalog' }> = $props();
   const context = getGallery();
-  const { api, show } = context();
+  const { api } = context();
   let candidates = $state.raw<CandidateSummary[]>([]);
   let entries = $state.raw<EntrySummary[]>([]);
   let reviewed = $state.raw<Candidate>();
@@ -100,6 +100,7 @@
         <strong>{item.name}</strong>
         <small>{new Date(item.created_at).toLocaleString()}</small>
         <button type="button" disabled={busy} onclick={() => void run(async () => {
+          const { show } = context();
           const candidate = await api.getCandidate(item);
           if (alive) show(candidate.spec);
         })}>Show</button>
@@ -167,6 +168,7 @@
           <small>Reusable component · available to chat</small>
         {:else}
         <button type="button" disabled={busy} onclick={() => void run(async () => {
+          const { show } = context();
           const entry = await api.getCatalogEntry(item.entry_id);
           if (alive) show(entry.spec);
         })}>Show</button>
