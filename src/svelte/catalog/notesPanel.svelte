@@ -1,8 +1,6 @@
 <script lang="ts">
   import type { BaseComponentProps } from "@json-render/svelte";
-  import type { InferComponentProps } from "@json-render/core";
-  import type { ChatCatalog } from "../../json-render/catalog/chat-catalog";
-  let { props }: BaseComponentProps<InferComponentProps<ChatCatalog, "notesPanel">> = $props();
+  let { props }: BaseComponentProps<{ title: string; subtitle?: string; notes: { title: string; desc: string }[] }> = $props();
 </script>
 
 <section class="canvas-notes" aria-label={props.title ?? "Notes"}>

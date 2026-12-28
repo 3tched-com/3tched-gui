@@ -1,8 +1,6 @@
 <script lang="ts">
   import type { BaseComponentProps } from "@json-render/svelte";
-  import type { InferComponentProps } from "@json-render/core";
-  import type { ChatCatalog } from "../../json-render/catalog/chat-catalog";
-  let { props }: BaseComponentProps<InferComponentProps<ChatCatalog, "statusBanner">> = $props();
+  let { props }: BaseComponentProps<{ title: string; message: string; tone?: string }> = $props();
 </script>
 
 <aside class="canvas-banner" data-tone={props.tone ?? "default"} role="status">

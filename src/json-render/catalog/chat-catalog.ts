@@ -1,21 +1,7 @@
-import { dashboardElementSchemas } from "./dashboard-elements";
+import { canvasCatalog } from "../references/canvas-contract";
 import { defineCatalog } from "@json-render/core";
 import { schema } from "@json-render/svelte/schema";
 import { z } from "zod";
-import applicationProfile from "../../../references/application-profile.json";
-
-const tone = z.enum(["default", "ok", "warn", "danger"]);
-
-function applicationDeclaration(name: "applicationOverlay" | "applicationInput" | "applicationButton" | "applicationSelect") {
-  const component = applicationProfile.components.find(entry => entry.name === name);
-  if (!component) throw new Error(`Application profile lacks ${name}.`);
-  return {
-    props: z.fromJSONSchema(component.props_schema as Record<string, unknown>),
-    slots: component.slots,
-    events: component.events,
-    description: component.description,
-  };
-}
 
 /**
  * Active chatbot catalog. Every JSON-declared reference element the chatbot
@@ -24,111 +10,11 @@ function applicationDeclaration(name: "applicationOverlay" | "applicationInput" 
  */
 export const chatCatalog = defineCatalog(schema, {
   components: {
-    ...dashboardElementSchemas,
-    applicationOverlay: applicationDeclaration("applicationOverlay"),
-    applicationInput: applicationDeclaration("applicationInput"),
-    applicationButton: applicationDeclaration("applicationButton"),
-    applicationSelect: applicationDeclaration("applicationSelect"),
-    statusBanner: {
-      props: z.object({
-        message: z.string().nullable().optional(),
-        title: z.string().nullable().optional(),
-        tone: tone.nullable().optional(),
-      }),
-      slots: [],
-      description: "Inline banner for backend errors or notices.",
-    },
-    grid: {
-      props: z.object({}),
-      slots: ["default"],
-      description: "Fixed-column grid.",
-    },
-    cardEl: {
-      props: z.object({
-        title: z.string().nullable().optional(),
-        subtitle: z.string().nullable().optional(),
-      }),
-      slots: ["default"],
-      description: "Titled surface card.",
-    },
-    card: {
-      props: z.object({
-        title: z.string().nullable().optional(),
-        subtitle: z.string().nullable().optional(),
-        tone: tone.nullable().optional(),
-      }),
-      slots: ["default"],
-      description: "Bordered group used by generated JSON/schema trees.",
-    },
-    statCard: {
-      props: z.object({
-        label: z.string(),
-        value: z.union([z.string(), z.number()]),
-        sub: z.string().nullable().optional(),
-        variant: tone.nullable().optional(),
-        tone: tone.nullable().optional(),
-      }),
-      slots: [],
-      description: "Single headline metric.",
-    },
-    kv: {
-      props: z.object({
-        label: z.string(),
-        value: z.unknown(),
-        kind: z.string().nullable().optional(),
-      }),
-      slots: [],
-      description: "Monospace label/value row, colour-coded by kind.",
-    },
-    notesPanel: {
-      props: z.object({
-        title: z.string().nullable().optional(),
-        subtitle: z.string().nullable().optional(),
-        notes: z.array(z.object({ title: z.string(), desc: z.string() })),
-      }),
-      slots: [],
-      description: "Card listing static title/description note pairs.",
-    },
-    splitPane: {
-      props: z.object({
-        direction: z.enum(["vertical", "horizontal"]).nullable().optional(),
-      }),
-      slots: ["default", "start", "end"],
-      description: "Equal split of two panes, stacked or side-by-side.",
-    },
-    streamObject: {
-      props: z.object({
-        pluginId: z.string(),
-        member: z.string().nullable().optional(),
-      }),
-      slots: [],
-      events: ["press", "select"] as const,
-      description: "Generic live StateSync object. pluginId selects /plugins/<id>. Optional member shows one field.",
-    },
-    catalogIndex: {
-      props: z.object({}),
-      slots: [],
-      description: "Index of every catalog-registered stream object.",
-    },
-    schemaRenderer: {
-      props: z.object({}),
-      slots: [],
-      description: "Live schema_renderer plugin schema and committed state.",
-    },
+    ...canvasCatalog.data.components,
     toolApproval: {
       props: z.object({}),
       slots: [],
       description: "Trusted human-only confirmation for an exact pending chat mutation; arguments and digest come from the admitted backend, never model props.",
-    },
-    container: {
-      props: z.object({}),
-      slots: ["default"],
-      description: "Vertical stack of children.",
-    },
-    pageHeader: {
-      props: z.object({ title: z.string(), subtitle: z.string().nullable() }),
-      slots: [],
-      description: "Compact page title and runtime subtitle.",
     },
     interfaceGeneration: {
       props: z.object({}),
@@ -245,49 +131,9 @@ export const chatCatalog = defineCatalog(schema, {
       events: ["resize"] as const,
       description: "One deterministic Mondrian tile with a visible drag handle.",
     },
-    heading: {
-      props: z.object({
-        text: z.string(),
-        level: z.union([z.literal(1), z.literal(2), z.literal(3)]).nullable(),
-      }),
-      slots: [],
-      description: "Canvas heading.",
-    },
-    text: {
-      props: z.object({ text: z.string() }),
-      slots: [],
-      description: "Canvas body text.",
-    },
-    badge: {
-      props: z.object({
-        text: z.string().nullable(),
-        label: z.string().nullable(),
-        tone: z.enum(["default", "ok", "warn", "danger", "info"]).nullable(),
-      }),
-      slots: [],
-      description: "Compact status marker.",
-    },
-    row: {
-      props: z.object({}),
-      slots: ["default"],
-      description: "Horizontal wrapping group.",
-    },
-    stat: {
-      props: z.object({
-        label: z.string(),
-        value: z.string(),
-        unit: z.string().nullable(),
-        trend: z.enum(["up", "down", "flat"]).nullable(),
-      }),
-      slots: [],
-      description: "Compact Canvas metric.",
-    },
   },
   actions: {
-    setState: {
-      params: z.object({ statePath: z.string(), value: z.unknown() }),
-      description: "Set a value at a JSON Pointer in the Canvas-owned state model.",
-    },
+    ...canvasCatalog.data.actions,
     generateView: {
       params: z.object({ view: z.string(), retry: z.boolean().nullable() }),
       description: "Restore a route's saved view through the authenticated gallery, or ask the chatbot through the door for a missing view; keep the result under /shell/pages. An explicit retry belongs to that view's error state.",

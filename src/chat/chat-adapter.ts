@@ -1,7 +1,6 @@
 import type { Spec } from "@json-render/core";
 import type { PluginFeedStore } from "../grpc/plugin-feeds";
-import type { ChatMode, NotebookDetail } from "./chat-mode";
-import type { CatalogEntry } from "./ui-gallery";
+import type { ChatMode } from "./chat-mode";
 
 export type ChatRole = "user" | "agent" | "system";
 
@@ -60,10 +59,6 @@ export interface ChatRequest {
   mode?: ChatMode;
   /** Hyphenated UUID for this conversation. Later sends in the same conversation reuse it. */
   id?: string;
-  /** Facts the NotebookLM prompt asks the chatbot to render. */
-  notebook?: NotebookDetail | null;
-  /** Promoted catalog compositions the normal modes compose from. */
-  catalog?: CatalogEntry[];
   /** Per-render dataset and timeout options for interface generation. */
   renderOptions?: RenderOptions;
 }
@@ -73,12 +68,7 @@ export interface ChatResponse {
   /** False for a refusal or failed/uncertain turn; keep visible, exclude from model history. */
   historyEligible?: boolean;
   canvasSpec?: Spec;
-  /** Separate catalog objects in source code-block order. */
-  canvasSpecs?: Spec[];
-  /** The canvas is a scratch catalog object for this chat, not a promoted entry. */
-  scratch?: boolean;
-  /** Component names defined in this reply. They are saved so the UI renderer can promote them. */
-  registered?: string[];
+
 }
 
 /**
@@ -111,7 +101,7 @@ export interface ChatAdapter {
   /** Sealed UI surface purposes; absent means unknown: no takeover, everything else keeps working. */
   uiSurfaces?: UiSurfacePurposes;
   /** Generated application action; the door revalidates the target seal and grant. */
-  invokeApplicationAction?(plugin: string, method: string, capability: string, args: Record<string, unknown>, schemaHash: string): Promise<unknown>;
+  invokeApplicationAction?(plugin: string, method: string, args: Record<string, unknown>, pin?: { capability: string; hash: string }): Promise<unknown>;
   selectRoute(selection: RouteSelection): Promise<RouteSelection>;
   submit(request: ChatRequest): Promise<ChatResponse>;
 }

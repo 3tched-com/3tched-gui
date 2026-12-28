@@ -15,6 +15,19 @@ export async function readMountedCatalog(client: DoorClient, pluginId?: string):
   return parseMountedCatalog(result, pluginId);
 }
 
+/** A model can name a target, never supply the grant for a chat button. */
+export function mountedAction(target: MountedCatalog["views"][number]["plugins"][number] | undefined, method: string, args: Record<string, unknown>) {
+  if (!target?.operations.some(entry => entry.method === method && entry.currently_granted))
+    throw new Error("This action is not currently granted.");
+  const methods = z.record(z.string(), z.unknown()).parse(target.schema.methods);
+  const declaration = z.object({
+    required_capability: z.string().min(1),
+    args: z.record(z.string(), z.unknown()),
+  }).parse(methods[method]);
+  z.fromJSONSchema(declaration.args).parse(args);
+  return { capability: declaration.required_capability, hash: target.schema_hash };
+}
+
 /** Admit a generated or retained application against current caller-visible seals. */
 export async function admitMountedApplication(client: DoorClient, value: unknown, rendererHash: string) {
   const current = await readMountedCatalog(client);
@@ -33,12 +46,8 @@ export async function admitMountedApplication(client: DoorClient, value: unknown
     if (action.action !== "invokePlugin") continue;
     const params = z.object({ plugin: z.string(), method: z.string(), capability: z.string(), arguments: z.record(z.string(), z.unknown()) })
       .parse(resolveApplicationValue(action.params, spec.state ?? {}));
-    const target = plugins.get(params.plugin);
-    const methods = z.record(z.string(), z.unknown()).parse(target?.schema.methods);
-    const declaration = z.object({ required_capability: z.string(), args: z.record(z.string(), z.unknown()) }).parse(methods[params.method]);
-    if (declaration.required_capability !== params.capability || !target?.operations.some(entry => entry.method === params.method && entry.currently_granted))
-      throw new Error("Application action is no longer authorized. Regenerate the application.");
-    z.fromJSONSchema(declaration.args).parse(params.arguments);
+    const actionPin = mountedAction(plugins.get(params.plugin), params.method, params.arguments);
+    if (actionPin.capability !== params.capability) throw new Error("Application capability changed. Regenerate the application.");
   }
   applicationPins.set(spec, rendererHash);
   return spec;

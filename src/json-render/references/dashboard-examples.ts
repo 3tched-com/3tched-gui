@@ -77,10 +77,3 @@ export const dashboardReferences = manifest.menu_items.map(item => {
   parts.forEach((part, i) => { elements[`section-${i}`] = part; });
   return { ...item, spec: { root: "root", elements } as Spec };
 });
-
-export function findDashboardReference(query: string) {
-  const words = query.toLowerCase().replace(/[^a-z0-9-]+/g, " ").trim();
-  return [...dashboardReferences].sort((a, b) => b.label.length - a.label.length).find(item =>
-    (` ${words} `).includes(` ${item.id} `) || (` ${words} `).includes(` ${item.label.toLowerCase()} `),
-  );
-}

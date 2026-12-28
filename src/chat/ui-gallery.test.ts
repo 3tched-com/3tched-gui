@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import type { DoorClient } from "../grpc/door";
-import { catalogPresentationMessage } from "../json-render/references/reference-chat";
 import {
   GALLERY_CAPABILITY,
   JSON_RENDER,
@@ -15,7 +14,7 @@ import {
 
 const spec = {
   root: "page",
-  elements: { page: { type: "text", props: { text: "hi" } } },
+  elements: { page: { type: "Text", props: { text: "hi" } } },
 };
 
 const source: SuggestionSummary = {
@@ -88,37 +87,11 @@ describe("ui gallery client", () => {
     });
   });
 
-  it("caches the active catalog until a promotion changes it", async () => {
-    const { client, calls } = fakeClient({
-      list_catalog: { entries: [{ entry_id: "e" }], total: 1 },
-      get_catalog_entry: { entry: entry("e", "Status") },
-      promote_candidate: { entry: entry("f", "Other") },
-    });
-    const gallery = uiGallery(client);
-    expect((await gallery.activeCatalog()).map((item) => item.name)).toEqual(["Status"]);
-    await gallery.activeCatalog();
-    expect(calls.filter((call) => call.method === "list_catalog")).toHaveLength(1);
-    await gallery.promoteCandidate(source, "Other", "");
-    await gallery.activeCatalog();
-    expect(calls.filter((call) => call.method === "list_catalog")).toHaveLength(2);
-  });
-
   it("clips titles on character boundaries within the byte limit", () => {
     expect(clipBytes("ééé", 5)).toBe("éé");
     expect(new TextEncoder().encode(candidateTitle("€".repeat(300))).length).toBeLessThanOrEqual(200);
     expect(candidateTitle("\n\n  ")).toBe("Untitled canvas");
     expect(candidateTitle("a\tb")).toBe("a b");
-  });
-});
-
-describe("catalog in prompts", () => {
-  it("offers promoted compositions to ordinary chat while keeping UI render proposals independent", () => {
-    const catalog = [entry("e", "Promoted status page")];
-    expect(catalogPresentationMessage("status", "project", null, catalog)).toContain("Promoted status page");
-    expect(catalogPresentationMessage("status", "personal", null, catalog)).toContain("Promoted status page");
-    expect(catalogPresentationMessage("status", undefined, null, catalog)).toContain("Promoted status page");
-    expect(catalogPresentationMessage("status", "ui_render", null, catalog)).not.toContain("Promoted status page");
-    expect(catalogPresentationMessage("status", "personal")).not.toContain("Promoted catalog compositions");
   });
 });
 

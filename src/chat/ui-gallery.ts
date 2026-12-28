@@ -85,13 +85,11 @@ export interface UiGallery {
   listCatalog(before?: string | null, limit?: number, includeRetired?: boolean): Promise<Page<CatalogEntrySummary>>;
   getCatalogEntry(entryId: string): Promise<CatalogEntry>;
   retireCatalogEntry(entryId: string, reason?: string, elevate?: Elevate): Promise<CatalogEntry>;
-  /** Active entries with their specs, newest first, cached briefly. */
-  activeCatalog(limit?: number): Promise<CatalogEntry[]>;
+
 }
 
 const MAX_TITLE_BYTES = 200;
 const MAX_PROMPT_BYTES = 8 * 1024;
-const CATALOG_TTL_MS = 60_000;
 
 /** Longest prefix of `text` within `bytes` UTF-8 bytes, never splitting a character. */
 export function clipBytes(text: string, bytes: number): string {
@@ -116,11 +114,6 @@ interface GalleryDoor {
 }
 
 export function uiGallery(client: GalleryDoor): UiGallery {
-  let cached: { at: number; limit: number; entries: CatalogEntry[] } | null = null;
-  const forget = () => {
-    cached = null;
-  };
-
   async function call<T>(method: string, args: Record<string, unknown>, capability = GALLERY_CAPABILITY): Promise<T> {
     const { result } = await client.call<T>(JSON_RENDER, method, args, capability);
     return result;
@@ -187,7 +180,6 @@ export function uiGallery(client: GalleryDoor): UiGallery {
         description: description.trim(),
       };
       const result = await call<{ entry: CatalogEntry }>("promote_candidate", args, PROMOTE_CAPABILITY);
-      forget();
       return result.entry;
     },
 
@@ -207,23 +199,9 @@ export function uiGallery(client: GalleryDoor): UiGallery {
       const args = { entry_id: entryId, reason: reason.trim() };
       if (elevate) await elevate(JSON_RENDER, "retire_catalog_entry", args);
       const result = await call<{ entry: CatalogEntry }>("retire_catalog_entry", args, RETIRE_CAPABILITY);
-      forget();
       return result.entry;
     },
 
-    async activeCatalog(limit = 6) {
-      if (cached && cached.limit === limit && Date.now() - cached.at < CATALOG_TTL_MS) return cached.entries;
-      try {
-        const page = await gallery.listCatalog(null, limit);
-        const entries = await Promise.all(page.items.map((item) => gallery.getCatalogEntry(item.entry_id)));
-        cached = { at: Date.now(), limit, entries };
-        return entries;
-      } catch (error) {
-        // A failed refresh keeps the last catalog rather than dropping it.
-        if (cached && cached.limit === limit) return cached.entries;
-        throw error;
-      }
-    },
   };
   return gallery;
 }

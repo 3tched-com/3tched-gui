@@ -201,11 +201,3 @@ export const storyReferences = chapters.map(chapter => {
   });
   return { id: chapter.id, label: chapter.label, spec: { root: "root", elements } as Spec };
 });
-
-export const STORY_INDEX_ID = "story";
-
-export function storyIndexMessage(): string {
-  return `The 3tched walkthrough, one chapter per layer. Use /ui-reference story followed by a chapter ID:\n\n${storyReferences
-    .map(item => `${item.id} — ${item.label}`)
-    .join("\n")}`;
-}

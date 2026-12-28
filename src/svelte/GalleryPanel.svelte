@@ -11,6 +11,7 @@
   import type { Elevate } from "../chat/elevation";
   import type { Component } from "svelte";
   import { reviewLabel, reviewLane } from "../chat/review-lanes";
+  import { validateCanvasSpec } from "../json-render/references/canvas-contract";
 
   let { gallery, view, onShow, elevate, Preview, previewProps }: {
     gallery: UiGallery;
@@ -100,7 +101,7 @@
   async function loadPreview(kind: "candidate" | "catalog", id: string) {
     try {
       const item = kind === "candidate" ? await gallery.getCandidate(id) : await gallery.getCatalogEntry(id);
-      if (alive) previews = { ...previews, [id]: { spec: item.spec } };
+      if (alive) previews = { ...previews, [id]: { spec: validateCanvasSpec(item.spec) } };
     } catch (e) {
       if (alive) previews = { ...previews, [id]: { error: e instanceof Error ? e.message : "This composition could not be previewed." } };
     }
@@ -122,10 +123,11 @@
     try {
       if (kind === "show") {
         const item = view === "candidates" ? await gallery.getCandidate(id) : await gallery.getCatalogEntry(id);
-        if (alive) onShow(item.spec);
+        if (alive) onShow(validateCanvasSpec(item.spec));
       } else if (kind === "review") {
         const item = await gallery.getSuggestion(id);
         if (alive) {
+          validateCanvasSpec(item.spec);
           reviewed = item;
           name = item.title;
           description = "";

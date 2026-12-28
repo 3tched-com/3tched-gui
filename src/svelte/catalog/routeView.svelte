@@ -20,7 +20,7 @@
 <section class="sc-route-view" aria-label={props.title ?? "View"} hidden={!showing}>
   {#each views as [id, view] (id)}
     <div class="sc-route-layer" hidden={id !== props.view}>
-      <SpecRenderer spec={view.spec} />
+      <SpecRenderer spec={view.spec} interactive />
       {#if view.note}<p class="sc-route-note">{view.note}</p>{/if}
     </div>
   {/each}

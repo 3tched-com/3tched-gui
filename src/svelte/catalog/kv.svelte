@@ -1,8 +1,6 @@
 <script lang="ts">
   import type { BaseComponentProps } from "@json-render/svelte";
-  import type { InferComponentProps } from "@json-render/core";
-  import type { ChatCatalog } from "../../json-render/catalog/chat-catalog";
-  let { props }: BaseComponentProps<InferComponentProps<ChatCatalog, "kv">> = $props();
+  let { props }: BaseComponentProps<{ label: string; value: string | number | boolean; kind?: string }> = $props();
   const display = $derived(
     typeof props.value === "string" || typeof props.value === "number" || typeof props.value === "boolean"
       ? String(props.value)

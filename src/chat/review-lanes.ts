@@ -1,8 +1,4 @@
-import type { Spec } from "@json-render/core";
-import type { ChatMode } from "./chat-mode";
-import type { UiGallery } from "./ui-gallery";
-
-/** Chatbot-defined components already on screen. A person still has to review them. */
+/** Previously submitted review items remain visible in the gallery. */
 export const HUMAN_REVIEW = "Human review: ";
 /** A person chose this in chat. It is waiting as a candidate for the catalog. */
 export const CATALOG_CANDIDATE = "Catalog candidate: ";
@@ -21,19 +17,4 @@ export function reviewTitle(lane: ReviewLane, name: string): string {
 
 export function reviewLabel(title: string): string {
   return title.replace(/^Human review: /, "").replace(/^Catalog candidate: /, "");
-}
-
-/** Save a component the chatbot already rendered and submit it for human review. */
-export async function submitHumanReview(
-  gallery: Pick<UiGallery, "saveCandidate" | "suggestCandidate">,
-  component: { name: string; description: string; spec: Spec },
-  mode: ChatMode,
-): Promise<void> {
-  const saved = await gallery.saveCandidate({
-    spec: component.spec,
-    title: reviewTitle("human", component.name),
-    prompt: component.description,
-    mode,
-  });
-  if (saved?.candidate_id) await gallery.suggestCandidate(saved.candidate_id);
 }

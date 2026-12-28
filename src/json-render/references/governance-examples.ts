@@ -1,5 +1,5 @@
 import type { Spec } from "@json-render/core";
-import { acceptCanvasSpec } from "./canvas-contract";
+import { validateCanvasSpec } from "./canvas-contract";
 
 /**
  * Governance consoles: static reference compositions for the grant trim,
@@ -47,13 +47,7 @@ function chapter(id: string, label: string, summary: string, parts: Element[]): 
   parts.forEach((part, i) => {
     elements[`section-${i}`] = part;
   });
-  return { id, label, summary, spec: acceptCanvasSpec({ root: "root", elements }).spec };
-}
-
-export const GOV_INDEX_ID = "gov";
-
-export function govIndexMessage(): string {
-  return `Use /ui-reference gov followed by a chapter ID:\n\n${governanceReferences.map(item => `${item.id} — ${item.label}`).join("\n")}`;
+  return { id, label, summary, spec: validateCanvasSpec({ root: "root", elements }) };
 }
 
 export const governanceReferences: GovernanceChapter[] = [

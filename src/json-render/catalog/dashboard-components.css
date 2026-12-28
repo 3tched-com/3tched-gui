@@ -62,13 +62,12 @@
 .db-ref-topology__legend ul { margin-bottom: 0; padding-left: 1rem; }
 .db-ref :focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 @media (max-width: 600px) { .db-ref-kv dl > div { grid-template-columns: 1fr; gap: .1rem; } }
-.canvas-banner, .canvas-card, .canvas-notes, .canvas-stat-card, .canvas-stream, .canvas-schema-renderer, .canvas-catalog-index { color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 1rem; min-width: 0; }
+.canvas-banner, .canvas-notes, .canvas-stat-card, .canvas-stream, .canvas-schema-renderer, .canvas-catalog-index { color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 1rem; min-width: 0; }
 .canvas-banner[data-tone="ok"] { border-color: var(--emerald); }
 .canvas-banner[data-tone="warn"] { border-color: var(--amber); }
 .canvas-banner[data-tone="danger"] { border-color: var(--red); }
-.canvas-banner[data-tone="info"], .canvas-card[data-tone="info"] { border-color: var(--blue); }
-.canvas-card h2, .canvas-card h3, .canvas-notes h3, .canvas-banner p, .canvas-card p, .canvas-notes p { margin-top: 0; }
-.canvas-grid { display: grid; min-width: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.canvas-banner[data-tone="info"] { border-color: var(--blue); }
+.canvas-notes h3, .canvas-banner p, .canvas-notes p { margin-top: 0; }
 .canvas-stat-card { display: flex; flex-direction: column; gap: .25rem; }
 .canvas-stat-card span, .canvas-stat-card small, .canvas-kv span, .canvas-notes dt { color: var(--muted); }
 .canvas-stat-card strong { font-size: clamp(1.4rem, 3vw, 2rem); overflow-wrap: anywhere; }
@@ -82,5 +81,5 @@
 .canvas-split--vertical { grid-template-columns: 1fr; }
 .canvas-stream header, .canvas-schema-renderer header, .canvas-catalog-index li { display: flex; flex-wrap: wrap; gap: .5rem; align-items: baseline; }
 .canvas-catalog-index ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
-.canvas-stream button:focus-visible, .canvas-card:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.canvas-stream button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 @media (max-width: 700px) { .canvas-split--horizontal, .canvas-kv { grid-template-columns: 1fr; } }

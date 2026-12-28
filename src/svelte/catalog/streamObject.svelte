@@ -1,21 +1,29 @@
 <script lang="ts">
-  import type { BaseComponentProps } from "@json-render/svelte";
-  import type { InferComponentProps } from "@json-render/core";
-  import type { ChatCatalog } from "../../json-render/catalog/chat-catalog";
-  import { pluginStateBindings } from "../../grpc/plugin-feeds";
+  import { getStateContext, type BaseComponentProps } from "@json-render/svelte";
   import { pluginFeedReader } from "../plugin-feeds";
-  let { props, emit }: BaseComponentProps<InferComponentProps<ChatCatalog, "streamObject">> = $props();
+  import { stripCapabilities } from "../../container-chat/catalog/runnable";
+  let { props, on }: BaseComponentProps<{ pluginId: string; member?: string }> = $props();
   const readFeeds = pluginFeedReader();
   const snapshot = $derived(readFeeds?.());
-  const bindings = $derived(snapshot ? pluginStateBindings(snapshot) : {});
-  const plugin = $derived(Object.hasOwn(bindings, props.pluginId) ? bindings[props.pluginId] : undefined);
+  const state = getStateContext();
   const value = $derived.by(() => {
-    if (plugin === undefined) return undefined;
-    if (!props.member) return plugin;
-    if (plugin && typeof plugin === "object" && !Array.isArray(plugin) && Object.hasOwn(plugin, props.member)) {
-      return (plugin as Record<string, unknown>)[props.member];
+    const plugins = state.state.plugins;
+    if (!plugins || typeof plugins !== "object" || !Object.hasOwn(plugins, props.pluginId)) return;
+    const values: Record<string, unknown> = plugins as Record<string, unknown>;
+    const value = values[props.pluginId];
+    // Container frames key each object by its literal path, including '/'.
+    // Dashboard feeds already bind the selected public root directly.
+    if (!snapshot && value && typeof value === "object" && props.member && Object.hasOwn(value, props.member)) {
+      const paths = stripCapabilities(value) as Record<string, unknown>;
+      return paths[props.member];
     }
-    return undefined;
+    const root = !snapshot && value && typeof value === "object" && "/" in value ? value["/"] : value;
+    const clean = stripCapabilities(root);
+    if (!props.member) return clean;
+    if (clean && typeof clean === "object" && Object.hasOwn(clean, props.member)) {
+      const fields = clean as Record<string, unknown>;
+      return fields[props.member];
+    }
   });
   const feed = $derived(snapshot?.plugins[props.pluginId]);
 </script>
@@ -24,12 +32,12 @@
   <header>
     <strong>{props.pluginId}</strong>
     {#if props.member}<span>{props.member}</span>{/if}
-    <small>{feed?.stateStatus ?? snapshot?.status.state ?? "unavailable"}</small>
+    <small>{feed?.stateStatus ?? snapshot?.status.state ?? (value === undefined ? "unavailable" : "committed")}</small>
   </header>
   {#if value === undefined}
     <p>No committed state is available for this plugin object.</p>
   {:else}
     <pre>{typeof value === "string" ? value : JSON.stringify(value, null, 2)}</pre>
   {/if}
-  <button type="button" onclick={() => emit("select")}>Select {props.pluginId}</button>
+  {#if on("select").bound}<button type="button" onclick={() => on("select").emit()}>Select {props.pluginId}</button>{/if}
 </section>

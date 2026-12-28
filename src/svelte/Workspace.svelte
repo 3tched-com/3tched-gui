@@ -1,8 +1,6 @@
 <script lang="ts">
   import { getRuntime } from "./runtime.svelte";
   import type { DoorChatAdapter } from "../chat/door-chat-adapter";
-  import { notebookIdFromNamespace } from "../chat/chat-mode";
-  import { notebookCanvasSpec } from "../json-render/references/canvas-contract";
   import { Elevation } from "./elevation.svelte";
   import { onDestroy } from "svelte";
   import SudoPrompt from "./SudoPrompt.svelte";
@@ -23,24 +21,6 @@
         : null;
   const elevation = new Elevation(remote?.authorizeTask);
   let view = $state<"canvas" | "candidates" | "catalog">("canvas");
-  $effect(() => {
-    const id =
-      runtime.chatContext?.mode === "notebook_lm"
-        ? notebookIdFromNamespace(runtime.chatContext.memory_namespace)
-        : null;
-    const scope = runtime.scopeKey;
-    if (!id || !remote?.getNotebook) return;
-    let alive = true;
-    void remote
-      .getNotebook(id)
-      .then((detail) => {
-        if (alive) runtime.setCanvas(notebookCanvasSpec(detail), scope);
-      })
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-    };
-  });
   onDestroy(() => elevation.dispose());
 </script>
 
@@ -91,7 +71,12 @@
           view = "canvas";
         }}
       />{/key}{:else if !controlsOnly}
-        {#if runtime.canvasSpec}{#key runtime.renderRevision}<SpecRenderer spec={runtime.canvasSpec} />{/key}{/if}
+        {#if runtime.preview}<div inert><SpecRenderer spec={runtime.preview} /></div>{/if}
+        {#if runtime.canvasSpec}
+          <div hidden={!!runtime.preview}>
+            {#key runtime.renderRevision}<SpecRenderer spec={runtime.canvasSpec} interactive={!runtime.preview} />{/key}
+          </div>
+        {/if}
       {/if}
   {#if runtime.inspecting && !controlsOnly}<pre class="workbench-spec-inspector">{JSON.stringify(
         runtime.canvasSpec,

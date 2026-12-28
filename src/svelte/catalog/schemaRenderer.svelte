@@ -1,24 +1,26 @@
 <script lang="ts">
-  import type { BaseComponentProps } from "@json-render/svelte";
-  import type { InferComponentProps } from "@json-render/core";
-  import type { ChatCatalog } from "../../json-render/catalog/chat-catalog";
-  import { pluginStateBindings } from "../../grpc/plugin-feeds";
+  import { getStateContext, type BaseComponentProps } from "@json-render/svelte";
   import { pluginFeedReader } from "../plugin-feeds";
-  let {}: BaseComponentProps<InferComponentProps<ChatCatalog, "schemaRenderer">> = $props();
+  import { stripCapabilities } from "../../container-chat/catalog/runnable";
+  let {}: BaseComponentProps = $props();
+  const context = getStateContext();
   const readFeeds = pluginFeedReader();
   const snapshot = $derived(readFeeds?.());
   const feed = $derived(snapshot?.plugins.schema_renderer);
-  const state = $derived(snapshot ? pluginStateBindings(snapshot).schema_renderer : undefined);
+  const state = $derived.by(() => {
+    const values = context.get("/plugins/schema_renderer");
+    return stripCapabilities(!snapshot && values && typeof values === "object" && "/" in values ? values["/"] : values);
+  });
 </script>
 
 <section class="canvas-schema-renderer" aria-label="Schema renderer">
   <header>
     <strong>schema_renderer</strong>
-    <small>{feed?.stateStatus ?? snapshot?.status.state ?? "unavailable"}</small>
+    <small>{feed?.stateStatus ?? snapshot?.status.state ?? (state === undefined ? "unavailable" : "committed")}</small>
   </header>
   {#if feed?.schema !== undefined}
     <h3>Sealed schema</h3>
-    <pre>{JSON.stringify(feed.schema, null, 2)}</pre>
+    <pre>{JSON.stringify(stripCapabilities(feed.schema), null, 2)}</pre>
   {/if}
   {#if state !== undefined}
     <h3>Committed state</h3>

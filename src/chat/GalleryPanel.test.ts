@@ -4,7 +4,7 @@ import SpecRenderer from "../svelte/SpecRenderer.svelte";
 import { act, cleanup, fireEvent, render, screen } from "../test/native";
 import type { Candidate, CatalogEntry, Suggestion, UiGallery } from "./ui-gallery";
 
-const spec = { root: "title", elements: { title: { type: "text", props: { text: "Submitted canvas" } } } };
+const spec = { root: "title", elements: { title: { type: "Text", props: { text: "Submitted canvas" } } } };
 const suggestion: Suggestion = {
   suggestion_id: "submission", from_principal: "creator", candidate_id: "candidate",
   title: "Submitted canvas", spec_hash: "a".repeat(64), profile_sha256: "b".repeat(64),
@@ -39,7 +39,6 @@ function fixture(canPromote = false, canRetire = false) {
     listCatalog: vi.fn(async () => ({ items: [entry], nextBefore: null, total: 1 })),
     getCatalogEntry: vi.fn(async () => entry),
     retireCatalogEntry: vi.fn(async () => ({ ...entry, status: "retired" as const })),
-    activeCatalog: vi.fn(async () => [entry]),
   };
   return { gallery, Preview: SpecRenderer, onShow: vi.fn(), elevate: vi.fn(async () => undefined) };
 }

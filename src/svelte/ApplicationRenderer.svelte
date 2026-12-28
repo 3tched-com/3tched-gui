@@ -1,17 +1,14 @@
 <script lang="ts">
-  import { defineRegistry, JsonUIProvider, Renderer, type ComponentRegistry } from "@json-render/svelte";
+  import { JsonUIProvider, Renderer, type ComponentRegistry } from "@json-render/svelte";
   import { createStateStore } from "@json-render/core";
   import { z } from "zod";
   import { applicationCatalog, applicationProfile } from "../json-render/references/application-contract";
   import { validateApplicationSpec, statePointer, type ApplicationSpec } from "../json-render/references/application-validation";
   import { chatRegistry } from "../json-render/catalog/chat-registry";
-  import applicationOverlay from "./catalog/applicationOverlay.svelte";
-  import applicationInput from "./catalog/applicationInput.svelte";
-  import applicationButton from "./catalog/applicationButton.svelte";
-  import applicationSelect from "./catalog/applicationSelect.svelte";
   import { getSession } from "./session-context";
   import { provideSpec } from "./spec-context";
   import { applicationRendererPin } from "../chat/mounted-catalog";
+  import { stripCapabilities } from "../container-chat/catalog/runnable";
   import { pluginFeedReader } from "./plugin-feeds";
   let { spec }: { spec: ApplicationSpec } = $props();
   const admitted = validateApplicationSpec(spec);
@@ -33,16 +30,12 @@
   let pending = false;
   let disposed = false;
   $effect(() => () => { disposed = true; });
-  const applicationComponents = defineRegistry(applicationCatalog, {
-    components: { applicationOverlay, applicationInput, applicationButton, applicationSelect },
-  }).registry;
-  const available: ComponentRegistry = { ...chatRegistry, ...applicationComponents };
   const registry: ComponentRegistry = Object.fromEntries(applicationProfile.components.map(({ name }) => {
-    const component = available[name];
+    const component = chatRegistry[name as keyof typeof chatRegistry];
     if (!component) throw new Error(`Application registry lacks ${name}.`);
     return [name, component];
   }));
-  const actionSchema = z.fromJSONSchema(applicationProfile.actions.find(action => action.name === "invokePlugin")!.params_schema);
+  const actionSchema = applicationCatalog.data.actions.invokePlugin.params;
   const handlers = {
     setState: async (params: Record<string, unknown>) => {
       if (stale || disposed) throw new Error("Application is stale; regenerate it.");
@@ -59,9 +52,9 @@
       pending = true;
       error = null;
       try {
-        const result = await invoke(parsed.plugin, parsed.method, parsed.capability, parsed.arguments, hash);
+        const result = await invoke(parsed.plugin, parsed.method, parsed.arguments, { capability: parsed.capability, hash });
         if (stale) throw new Error("Application changed while the action was running; result withheld. Do not retry automatically.");
-        if (!disposed && parsed.resultStatePath) store.update({ [parsed.resultStatePath]: result });
+        if (!disposed && parsed.resultStatePath) store.set(parsed.resultStatePath, stripCapabilities(result));
       } catch (cause) {
         if (!disposed) error = cause instanceof Error ? cause.message : "Application action failed; do not retry automatically.";
         throw cause;

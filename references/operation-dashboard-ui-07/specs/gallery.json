@@ -7,9 +7,8 @@
       "children": [
         "header",
         "reference",
-        "section-0",
-        "section-1",
-        "section-2"
+        "candidate",
+        "catalog"
       ]
     },
     "header": {
@@ -27,66 +26,81 @@
         "tone": "info"
       }
     },
-    "section-0": {
-      "type": "dashboardTabs",
+    "candidate": {
+      "type": "dashboardPanel",
       "props": {
-        "label": "Gallery",
-        "tabs": [
-          {
-            "id": "tab0",
-            "label": "Candidates",
-            "content": "Candidates reference view. Live data and actions require the admitted plugin contract."
-          },
-          {
-            "id": "tab1",
-            "label": "Preview",
-            "content": "Preview reference view. Live data and actions require the admitted plugin contract."
-          }
-        ]
+        "title": "Candidate composition",
+        "subtitle": "Private until review and publication",
+        "tone": "info"
+      },
+      "children": [
+        "candidate-heading",
+        "candidate-metric",
+        "candidate-status",
+        "candidate-text"
+      ]
+    },
+    "candidate-heading": {
+      "type": "Heading",
+      "props": {
+        "text": "Example candidate",
+        "level": "h2"
       }
     },
-    "section-1": {
-      "type": "dashboardTable",
+    "candidate-metric": {
+      "type": "dashboardMetric",
       "props": {
-        "caption": "Generated candidates",
-        "columns": [
-          {
-            "id": "c0",
-            "label": "Name"
-          },
-          {
-            "id": "c1",
-            "label": "Source"
-          },
-          {
-            "id": "c2",
-            "label": "Schema hash"
-          },
-          {
-            "id": "c3",
-            "label": "Review state"
-          }
-        ],
-        "rows": [
-          {
-            "id": "r0",
-            "cells": [
-              "Example status card",
-              "Catalog",
-              "Example hash",
-              "Unreviewed"
-            ]
-          }
-        ],
-        "emptyLabel": "No live data loaded — static reference."
+        "label": "Saved views",
+        "value": "1",
+        "detail": "Illustrative candidate",
+        "tone": "info"
       }
     },
-    "section-2": {
+    "candidate-status": {
       "type": "dashboardStatus",
       "props": {
-        "label": "Preview",
+        "label": "Unreviewed",
         "detail": "A visual example is not approval to execute a method.",
-        "tone": "info"
+        "tone": "warning"
+      }
+    },
+    "candidate-text": {
+      "type": "Text",
+      "props": {
+        "text": "This candidate composition is rendered from catalog components."
+      }
+    },
+    "catalog": {
+      "type": "Card",
+      "props": {
+        "title": "Catalog composition",
+        "description": "Approved shared entry",
+        "tone": "ok"
+      },
+      "children": [
+        "catalog-heading",
+        "catalog-badge",
+        "catalog-text"
+      ]
+    },
+    "catalog-heading": {
+      "type": "Heading",
+      "props": {
+        "text": "Example catalog entry",
+        "level": "h3"
+      }
+    },
+    "catalog-badge": {
+      "type": "Badge",
+      "props": {
+        "text": "Published",
+        "tone": "ok"
+      }
+    },
+    "catalog-text": {
+      "type": "Text",
+      "props": {
+        "text": "This catalog composition is rendered from catalog components."
       }
     }
   }

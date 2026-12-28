@@ -7,8 +7,42 @@
       "children": [
         "header",
         "reference",
-        "section-0",
-        "section-1"
+        "panel-dashboardPanel",
+        "panel-dashboardDisclosure",
+        "panel-dashboardMetric",
+        "panel-dashboardKeyValues",
+        "panel-dashboardTable",
+        "panel-dashboardTabs",
+        "panel-dashboardFormPreview",
+        "panel-dashboardProgress",
+        "panel-dashboardBarChart",
+        "panel-dashboardEventLog",
+        "panel-dashboardStatus",
+        "panel-dashboardCode",
+        "panel-dashboardTree",
+        "panel-dashboardTopology",
+        "panel-notebookHeader",
+        "panel-notebookSourceList",
+        "panel-applicationOverlay",
+        "panel-applicationInput",
+        "panel-applicationButton",
+        "panel-applicationSelect",
+        "panel-statusBanner",
+        "panel-Grid",
+        "panel-Card",
+        "panel-kv",
+        "panel-notesPanel",
+        "panel-splitPane",
+        "panel-streamObject",
+        "panel-catalogIndex",
+        "panel-schemaRenderer",
+        "panel-container",
+        "panel-pageHeader",
+        "panel-Heading",
+        "panel-Text",
+        "panel-Badge",
+        "panel-row",
+        "panel-stat"
       ]
     },
     "header": {
@@ -26,49 +60,806 @@
         "tone": "info"
       }
     },
-    "section-0": {
+    "preview-dashboardPanel-start": {
+      "type": "Text",
+      "props": {
+        "text": "Nested content for dashboardPanel."
+      }
+    },
+    "preview-dashboardPanel": {
+      "type": "dashboardPanel",
+      "props": {
+        "title": "Example panel",
+        "subtitle": "Rendered catalog component",
+        "tone": "info"
+      },
+      "children": [
+        "preview-dashboardPanel-start"
+      ]
+    },
+    "panel-dashboardPanel": {
+      "type": "dashboardPanel",
+      "props": {
+        "title": "dashboardPanel"
+      },
+      "children": [
+        "preview-dashboardPanel"
+      ]
+    },
+    "preview-dashboardDisclosure-start": {
+      "type": "Text",
+      "props": {
+        "text": "Nested content for dashboardDisclosure."
+      }
+    },
+    "preview-dashboardDisclosure": {
+      "type": "dashboardDisclosure",
+      "props": {
+        "title": "Example disclosure",
+        "summary": "Open to read the nested content.",
+        "initiallyOpen": true
+      },
+      "children": [
+        "preview-dashboardDisclosure-start"
+      ]
+    },
+    "panel-dashboardDisclosure": {
+      "type": "dashboardPanel",
+      "props": {
+        "title": "dashboardDisclosure"
+      },
+      "children": [
+        "preview-dashboardDisclosure"
+      ]
+    },
+    "preview-dashboardMetric": {
+      "type": "dashboardMetric",
+      "props": {
+        "label": "Connected peers",
+        "value": "3",
+        "detail": "Illustrative sample",
+        "tone": "info"
+      }
+    },
+    "panel-dashboardMetric": {
+      "type": "dashboardPanel",
+      "props": {
+        "title": "dashboardMetric"
+      },
+      "children": [
+        "preview-dashboardMetric"
+      ]
+    },
+    "preview-dashboardKeyValues": {
+      "type": "dashboardKeyValues",
+      "props": {
+        "title": "Example facts",
+        "rows": [
+          {
+            "label": "Transport",
+            "value": "Admitted door"
+          },
+          {
+            "label": "Status",
+            "value": "Reference only"
+          }
+        ]
+      }
+    },
+    "panel-dashboardKeyValues": {
+      "type": "dashboardPanel",
+      "props": {
+        "title": "dashboardKeyValues"
+      },
+      "children": [
+        "preview-dashboardKeyValues"
+      ]
+    },
+    "preview-dashboardTable": {
       "type": "dashboardTable",
       "props": {
-        "caption": "Approved UI models",
+        "caption": "Example rows",
         "columns": [
           {
-            "id": "c0",
+            "id": "name",
             "label": "Name"
           },
           {
-            "id": "c1",
-            "label": "Component"
-          },
-          {
-            "id": "c2",
-            "label": "Schema hash"
-          },
-          {
-            "id": "c3",
+            "id": "status",
             "label": "Status"
           }
         ],
         "rows": [
           {
-            "id": "r0",
+            "id": "one",
             "cells": [
-              "Example metric",
-              "dashboardMetric",
-              "Example hash",
-              "Reference only"
+              "Example item",
+              "Reference"
             ]
           }
         ],
-        "emptyLabel": "No live data loaded — static reference."
+        "emptyLabel": "No rows"
       }
     },
-    "section-1": {
+    "panel-dashboardTable": {
+      "type": "dashboardPanel",
+      "props": {
+        "title": "dashboardTable"
+      },
+      "children": [
+        "preview-dashboardTable"
+      ]
+    },
+    "preview-dashboardTabs": {
+      "type": "dashboardTabs",
+      "props": {
+        "label": "Example tabs",
+        "tabs": [
+          {
+            "id": "one",
+            "label": "First",
+            "content": "First reference panel."
+          },
+          {
+            "id": "two",
+            "label": "Second",
+            "content": "Second reference panel."
+          }
+        ]
+      }
+    },
+    "panel-dashboardTabs": {
+      "type": "dashboardPanel",
+      "props": {
+        "title": "dashboardTabs"
+      },
+      "children": [
+        "preview-dashboardTabs"
+      ]
+    },
+    "preview-dashboardFormPreview": {
+      "type": "dashboardFormPreview",
+      "props": {
+        "title": "Example form",
+        "fields": [
+          {
+            "id": "name",
+            "label": "Name",
+            "type": "text",
+            "value": "Example",
+            "help": "Reference control; no request is sent."
+          }
+        ]
+      }
+    },
+    "panel-dashboardFormPreview": {
+      "type": "dashboardPanel",
+      "props": {
+        "title": "dashboardFormPreview"
+      },
+      "children": [
+        "preview-dashboardFormPreview"
+      ]
+    },
+    "preview-dashboardProgress": {
+      "type": "dashboardProgress",
+      "props": {
+        "label": "Completion",
+        "value": 64,
+        "detail": "Illustrative percentage"
+      }
+    },
+    "panel-dashboardProgress": {
+      "type": "dashboardPanel",
+      "props": {
+        "title": "dashboardProgress"
+      },
+      "children": [
+        "preview-dashboardProgress"
+      ]
+    },
+    "preview-dashboardBarChart": {
+      "type": "dashboardBarChart",
+      "props": {
+        "title": "Example bars",
+        "bars": [
+          {
+            "label": "State",
+            "value": 60
+          },
+          {
+            "label": "Method",
+            "value": 30
+          }
+        ]
+      }
+    },
+    "panel-dashboardBarChart": {
+      "type": "dashboardPanel",
+      "props": {
+        "title": "dashboardBarChart"
+      },
+      "children": [
+        "preview-dashboardBarChart"
+      ]
+    },
+    "preview-dashboardEventLog": {
+      "type": "dashboardEventLog",
+      "props": {
+        "title": "Example events",
+        "entries": [
+          {
+            "time": "Example 09:00",
+            "title": "State committed",
+            "detail": "Illustrative event.",
+            "tone": "info"
+          }
+        ]
+      }
+    },
+    "panel-dashboardEventLog": {
+      "type": "dashboardPanel",
+      "props": {
+        "title": "dashboardEventLog"
+      },
+      "children": [
+        "preview-dashboardEventLog"
+      ]
+    },
+    "preview-dashboardStatus": {
+      "type": "dashboardStatus",
+      "props": {
+        "label": "Preview",
+        "detail": "Rendered catalog status.",
+        "tone": "info"
+      }
+    },
+    "panel-dashboardStatus": {
+      "type": "dashboardPanel",
+      "props": {
+        "title": "dashboardStatus"
+      },
+      "children": [
+        "preview-dashboardStatus"
+      ]
+    },
+    "preview-dashboardCode": {
       "type": "dashboardCode",
       "props": {
-        "title": "Composition",
+        "title": "Example code",
         "language": "json",
-        "code": "{\n  \"type\": \"dashboardMetric\",\n  \"props\": {\n    \"label\": \"Example\",\n    \"value\": \"12\"\n  }\n}"
+        "code": "{\n  \"example\": true\n}"
       }
+    },
+    "panel-dashboardCode": {
+      "type": "dashboardPanel",
+      "props": {
+        "title": "dashboardCode"
+      },
+      "children": [
+        "preview-dashboardCode"
+      ]
+    },
+    "preview-dashboardTree": {
+      "type": "dashboardTree",
+      "props": {
+        "title": "Example tree",
+        "nodes": [
+          {
+            "label": "Resource",
+            "detail": "Schema-derived fields",
+            "children": [
+              {
+                "label": "Methods",
+                "detail": "Admitted methods only"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "panel-dashboardTree": {
+      "type": "dashboardPanel",
+      "props": {
+        "title": "dashboardTree"
+      },
+      "children": [
+        "preview-dashboardTree"
+      ]
+    },
+    "preview-dashboardTopology": {
+      "type": "dashboardTopology",
+      "props": {
+        "title": "Example topology",
+        "nodes": [
+          {
+            "id": "a",
+            "label": "Client",
+            "x": 10,
+            "y": 50
+          },
+          {
+            "id": "b",
+            "label": "Service",
+            "x": 90,
+            "y": 50
+          }
+        ],
+        "edges": [
+          {
+            "from": "a",
+            "to": "b",
+            "label": "Example link"
+          }
+        ]
+      }
+    },
+    "panel-dashboardTopology": {
+      "type": "dashboardPanel",
+      "props": {
+        "title": "dashboardTopology"
+      },
+      "children": [
+        "preview-dashboardTopology"
+      ]
+    },
+    "preview-notebookHeader": {
+      "type": "notebookHeader",
+      "props": {
+        "title": "Field notes",
+        "sourceCount": 1,
+        "url": "https://notebooklm.google.com/nb-1"
+      }
+    },
+    "panel-notebookHeader": {
+      "type": "dashboardPanel",
+      "props": {
+        "title": "notebookHeader"
+      },
+      "children": [
+        "preview-notebookHeader"
+      ]
+    },
+    "preview-notebookSourceList": {
+      "type": "notebookSourceList",
+      "props": {
+        "sources": [
+          {
+            "id": "src-1",
+            "title": "Site survey"
+          }
+        ]
+      }
+    },
+    "panel-notebookSourceList": {
+      "type": "dashboardPanel",
+      "props": {
+        "title": "notebookSourceList"
+      },
+      "children": [
+        "preview-notebookSourceList"
+      ]
+    },
+    "preview-applicationOverlay-start": {
+      "type": "Text",
+      "props": {
+        "text": "Nested content for applicationOverlay."
+      }
+    },
+    "preview-applicationOverlay": {
+      "type": "applicationOverlay",
+      "props": {
+        "title": "Optional details",
+        "collapsed": true
+      },
+      "children": [
+        "preview-applicationOverlay-start"
+      ]
+    },
+    "panel-applicationOverlay": {
+      "type": "dashboardPanel",
+      "props": {
+        "title": "applicationOverlay"
+      },
+      "children": [
+        "preview-applicationOverlay"
+      ]
+    },
+    "preview-applicationInput": {
+      "type": "applicationInput",
+      "props": {
+        "label": "Draft title",
+        "value": {
+          "$bindState": "/draft"
+        }
+      }
+    },
+    "panel-applicationInput": {
+      "type": "dashboardPanel",
+      "props": {
+        "title": "applicationInput"
+      },
+      "children": [
+        "preview-applicationInput"
+      ]
+    },
+    "preview-applicationButton": {
+      "type": "applicationButton",
+      "props": {
+        "label": "Apply draft title"
+      },
+      "on": {
+        "press": {
+          "action": "setState",
+          "params": {
+            "statePath": "/title",
+            "value": {
+              "$state": "/draft"
+            }
+          }
+        }
+      }
+    },
+    "panel-applicationButton": {
+      "type": "dashboardPanel",
+      "props": {
+        "title": "applicationButton"
+      },
+      "children": [
+        "preview-applicationButton"
+      ]
+    },
+    "preview-applicationSelect": {
+      "type": "applicationSelect",
+      "props": {
+        "label": "Status",
+        "value": {
+          "$bindState": "/status"
+        },
+        "options": [
+          {
+            "id": "Draft",
+            "name": "Draft"
+          },
+          {
+            "id": "Ready",
+            "name": "Ready"
+          }
+        ],
+        "valueField": "id",
+        "labelField": "name"
+      }
+    },
+    "panel-applicationSelect": {
+      "type": "dashboardPanel",
+      "props": {
+        "title": "applicationSelect"
+      },
+      "children": [
+        "preview-applicationSelect"
+      ]
+    },
+    "preview-statusBanner": {
+      "type": "statusBanner",
+      "props": {
+        "title": "Example banner",
+        "message": "Inline notice from the chatbot catalog.",
+        "tone": "ok"
+      }
+    },
+    "panel-statusBanner": {
+      "type": "dashboardPanel",
+      "props": {
+        "title": "statusBanner"
+      },
+      "children": [
+        "preview-statusBanner"
+      ]
+    },
+    "preview-Grid-start": {
+      "type": "Text",
+      "props": {
+        "text": "Nested content for Grid."
+      }
+    },
+    "preview-Grid-end": {
+      "type": "Text",
+      "props": {
+        "text": "End pane"
+      }
+    },
+    "preview-Grid": {
+      "type": "Grid",
+      "props": {
+        "columns": 2,
+        "gap": "md"
+      },
+      "children": [
+        "preview-Grid-start",
+        "preview-Grid-end"
+      ]
+    },
+    "panel-Grid": {
+      "type": "dashboardPanel",
+      "props": {
+        "title": "Grid"
+      },
+      "children": [
+        "preview-Grid"
+      ]
+    },
+    "preview-Card-start": {
+      "type": "Text",
+      "props": {
+        "text": "Nested content for Card."
+      }
+    },
+    "preview-Card": {
+      "type": "Card",
+      "props": {
+        "title": "Example group",
+        "description": "Bordered group",
+        "tone": "ok"
+      },
+      "children": [
+        "preview-Card-start"
+      ]
+    },
+    "panel-Card": {
+      "type": "dashboardPanel",
+      "props": {
+        "title": "Card"
+      },
+      "children": [
+        "preview-Card"
+      ]
+    },
+    "preview-kv": {
+      "type": "kv",
+      "props": {
+        "label": "Example key",
+        "value": "Example value",
+        "kind": "text"
+      }
+    },
+    "panel-kv": {
+      "type": "dashboardPanel",
+      "props": {
+        "title": "kv"
+      },
+      "children": [
+        "preview-kv"
+      ]
+    },
+    "preview-notesPanel": {
+      "type": "notesPanel",
+      "props": {
+        "title": "Example notes",
+        "subtitle": "Static pairs",
+        "notes": [
+          {
+            "title": "Note",
+            "desc": "Rendered catalog note."
+          }
+        ]
+      }
+    },
+    "panel-notesPanel": {
+      "type": "dashboardPanel",
+      "props": {
+        "title": "notesPanel"
+      },
+      "children": [
+        "preview-notesPanel"
+      ]
+    },
+    "preview-splitPane-start": {
+      "type": "Text",
+      "props": {
+        "text": "Nested content for splitPane."
+      }
+    },
+    "preview-splitPane-end": {
+      "type": "Text",
+      "props": {
+        "text": "End pane"
+      }
+    },
+    "preview-splitPane": {
+      "type": "splitPane",
+      "props": {
+        "direction": "horizontal"
+      },
+      "children": [
+        "preview-splitPane-start",
+        "preview-splitPane-end"
+      ]
+    },
+    "panel-splitPane": {
+      "type": "dashboardPanel",
+      "props": {
+        "title": "splitPane"
+      },
+      "children": [
+        "preview-splitPane"
+      ]
+    },
+    "preview-streamObject": {
+      "type": "streamObject",
+      "props": {
+        "pluginId": "json_render"
+      }
+    },
+    "panel-streamObject": {
+      "type": "dashboardPanel",
+      "props": {
+        "title": "streamObject"
+      },
+      "children": [
+        "preview-streamObject"
+      ]
+    },
+    "preview-catalogIndex": {
+      "type": "catalogIndex",
+      "props": {}
+    },
+    "panel-catalogIndex": {
+      "type": "dashboardPanel",
+      "props": {
+        "title": "catalogIndex"
+      },
+      "children": [
+        "preview-catalogIndex"
+      ]
+    },
+    "preview-schemaRenderer": {
+      "type": "schemaRenderer",
+      "props": {}
+    },
+    "panel-schemaRenderer": {
+      "type": "dashboardPanel",
+      "props": {
+        "title": "schemaRenderer"
+      },
+      "children": [
+        "preview-schemaRenderer"
+      ]
+    },
+    "preview-container-start": {
+      "type": "Text",
+      "props": {
+        "text": "Nested content for container."
+      }
+    },
+    "preview-container": {
+      "type": "container",
+      "props": {},
+      "children": [
+        "preview-container-start"
+      ]
+    },
+    "panel-container": {
+      "type": "dashboardPanel",
+      "props": {
+        "title": "container"
+      },
+      "children": [
+        "preview-container"
+      ]
+    },
+    "preview-pageHeader": {
+      "type": "pageHeader",
+      "props": {
+        "title": "Example page",
+        "subtitle": "Catalog component preview"
+      }
+    },
+    "panel-pageHeader": {
+      "type": "dashboardPanel",
+      "props": {
+        "title": "pageHeader"
+      },
+      "children": [
+        "preview-pageHeader"
+      ]
+    },
+    "preview-Heading": {
+      "type": "Heading",
+      "props": {
+        "text": {
+          "$state": "/title"
+        },
+        "level": "h2"
+      }
+    },
+    "panel-Heading": {
+      "type": "dashboardPanel",
+      "props": {
+        "title": "Heading"
+      },
+      "children": [
+        "preview-Heading"
+      ]
+    },
+    "preview-Text": {
+      "type": "Text",
+      "props": {
+        "text": {
+          "$state": "/draft"
+        }
+      }
+    },
+    "panel-Text": {
+      "type": "dashboardPanel",
+      "props": {
+        "title": "Text"
+      },
+      "children": [
+        "preview-Text"
+      ]
+    },
+    "preview-Badge": {
+      "type": "Badge",
+      "props": {
+        "text": {
+          "$state": "/status"
+        },
+        "tone": "ok"
+      }
+    },
+    "panel-Badge": {
+      "type": "dashboardPanel",
+      "props": {
+        "title": "Badge"
+      },
+      "children": [
+        "preview-Badge"
+      ]
+    },
+    "preview-row-start": {
+      "type": "Text",
+      "props": {
+        "text": "Nested content for row."
+      }
+    },
+    "preview-row": {
+      "type": "row",
+      "props": {},
+      "children": [
+        "preview-row-start"
+      ]
+    },
+    "panel-row": {
+      "type": "dashboardPanel",
+      "props": {
+        "title": "row"
+      },
+      "children": [
+        "preview-row"
+      ]
+    },
+    "preview-stat": {
+      "type": "stat",
+      "props": {
+        "label": "Example stat",
+        "value": "7",
+        "unit": "items",
+        "trend": "flat"
+      }
+    },
+    "panel-stat": {
+      "type": "dashboardPanel",
+      "props": {
+        "title": "stat"
+      },
+      "children": [
+        "preview-stat"
+      ]
     }
+  },
+  "state": {
+    "title": "Example heading",
+    "draft": "Draft title",
+    "status": "Draft"
   }
 }

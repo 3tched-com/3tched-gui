@@ -4,7 +4,6 @@
   import { JsonUIProvider, Renderer } from "@json-render/svelte";
   import { createStateStore } from "@json-render/core";
   import { chatRegistry } from "../json-render/catalog/chat-registry";
-  import { containersPageSpec } from "../json-render/pages/containers.pagespec";
   import { createShellSpec } from "../json-render/pages/shell.pagespec";
   import { CHAT_VIEW, matchRoute, pagePrompt, visibleMenu, type RouteMatch } from "../json-render/navigation/manifest";
   import { getRuntime } from "./runtime.svelte";
@@ -61,7 +60,7 @@
         requests.clear();
         bookmarks = readShellBookmarks(scope);
         store.update({
-          "/shell/pages": { containers: { spec: containersPageSpec } },
+          "/shell/pages": {},
           "/shell/status": {},
         });
       }
@@ -115,12 +114,7 @@
     const requestEpoch = epoch;
     const request = (requests.get(view) ?? 0) + 1;
     requests.set(view, request);
-    const catalogPage = view === "catalog" || view === "gallery";
-    if (catalogPage && bookmarks.views[view]) {
-      delete bookmarks.views[view];
-      writeShellBookmarks(scope, bookmarks);
-    }
-    const candidateId = catalogPage ? undefined : bookmarks.views[view];
+    const candidateId = bookmarks.views[view];
     setStatus(view, candidateId ? "restoring" : "generating");
     const current = () => alive && epoch === requestEpoch && currentScope === scope && requests.get(view) === request;
     try {

@@ -1,289 +1,165 @@
-import { admitUnregisteredElements, extractComponentFences, registerComponentDefinitions, registeredComponent } from "./registered-components";
-import { defineCatalog, type Spec } from "@json-render/core";
-import { compileChatCanvas } from "./chat-scratch";
-import { z } from "zod";
-import { schema } from "@json-render/svelte/schema";
-import type { NotebookDetail } from "../../chat/chat-mode";
-import { chatCatalog } from "../catalog/chat-catalog";
-import { uiElementSchemas } from "../catalog/ui-elements";
-import type { DoorClient } from "../../grpc/door";
+import type { Spec } from "@json-render/core";
+import profile from "../../../references/canvas-profile.json";
+import { isInvocation } from "../../container-chat/canvas/actions";
+import { catalogForProfile } from "./application-contract";
+import { checkComponentValues, resolveApplicationValue, statePointer } from "./application-validation";
 
-const chatControls = new Set([
-  "toolApproval",
-  "interfaceGeneration",
-  "workbenchNavigation",
-  "tchedRouterPicker",
-  "chatModeSelector",
-  "antigravityChatContainer",
-  "generatedRegion",
-  "routeView",
-  "chatMessage",
-  "chatThread",
-  "autoTile",
-  "autoTileItem",
-]);
-
-/** Generated canvases use every JSON-declared catalog element plus the menu chrome. Chat runtime controls stay off this surface. */
-export const canvasCatalog = defineCatalog(schema, {
-  components: Object.fromEntries(
-    Object.entries(chatCatalog.data.components).filter(([name]) => !chatControls.has(name)),
-  ),
-  actions: {},
-});
-
-const MAX_BYTES = 200_000;
-const MAX_ELEMENTS = 256;
-const MAX_DEPTH = 20;
-const keysAre = (value: object, allowed: string[]) => Object.keys(value).every(key => allowed.includes(key));
+/** Only the generated declarations are available to chat, never the trusted shell. */
+export const canvasCatalog = catalogForProfile(profile);
+const declarations = new Map(profile.components.map(component => [component.name, component]));
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
-const ELEMENT_KEYS = ["type", "props", "children", "repeat", "visible", "on", "slots", "watch"];
-const SPEC_KEYS = ["root", "elements", "state"];
+const keysAre = (value: object, allowed: string[]) => Object.keys(value).every(key => allowed.includes(key));
+const safeKey = (key: string) => !!key && !["constructor", "__proto__", "prototype"].includes(key) && !/\p{Cc}/u.test(key);
+const elementKeys = ["type", "props", "children", "repeat", "visible", "on"];
+const literalProps = new Set(["className", "openPath", "src", "href", "url", "pluginId", "member"]);
+const reserved = new Set(["plugins", "pluginFeeds"]);
+const deferred = Symbol("feed or empty repeat");
+const emptyRow = Symbol("empty repeat");
 
-function propShape(schemaValue: { shape?: Record<string, unknown>; _def?: { schema?: unknown; innerType?: unknown } }): Record<string, unknown> | undefined {
-  let current: unknown = schemaValue;
-  for (let depth = 0; depth < 6 && current && typeof current === "object"; depth++) {
-    const candidate = current as { shape?: Record<string, unknown>; _def?: { schema?: unknown; innerType?: unknown }; unwrap?: () => unknown };
-    if (candidate.shape) return candidate.shape;
-    current = candidate._def?.schema ?? candidate._def?.innerType ?? candidate.unwrap?.();
-  }
-  return undefined;
+function localPath(value: unknown): asserts value is string {
+  if (typeof value !== "string" || reserved.has(statePointer(value)[0])) throw new Error("Expected a local state pointer.");
 }
 
-function isExpression(value: unknown): boolean {
-  return object(value) && Object.keys(value).some(key => key.startsWith("$"));
-}
-
-/**
- * Saved UI-primitive specs remain renderable. JSON-declared dashboard and
- * recovered CMS types are part of canvasCatalog and the chatbot registry.
- */
-const retainedCatalog = defineCatalog(schema, {
-  components: { ...canvasCatalog.data.components, ...uiElementSchemas },
-  actions: {},
-});
-
-/** Validate a retained reference spec against the full renderer vocabulary. */
-export function validateRetainedSpec(value: unknown): Spec {
-  return validateCanvasSpec(value, retainedCatalog);
-}
-
-/** Validate both the catalog's prop contracts and the flat graph before the renderer sees it. */
-export function validateCanvasSpec(value: unknown, catalog: { data: { components: Record<string, { props: z.ZodType }> } } = canvasCatalog): Spec {
-  if (!object(value) || !keysAre(value, SPEC_KEYS) || typeof value.root !== "string" || !object(value.elements)) {
-    throw new Error("Canvas must contain only root and elements.");
-  }
-  if (value.state !== undefined && !object(value.state)) throw new Error("Canvas state must be an object.");
-  const elements = value.elements;
-  const ids = Object.keys(elements);
-  if (!ids.length || ids.length > MAX_ELEMENTS || JSON.stringify(value).length > MAX_BYTES) throw new Error("Canvas exceeds its size limit.");
-  for (const id of ids) {
-    if (!/^[a-zA-Z0-9_-]{1,80}$/.test(id)) throw new Error("Invalid Canvas element ID.");
-    const element = elements[id];
-    if (!object(element) || !keysAre(element, ELEMENT_KEYS) || typeof element.type !== "string" || !object(element.props)) {
-      throw new Error("Canvas elements must be static presentation elements.");
+function read(key: string, path: unknown, state: Record<string, unknown>, row: unknown): unknown {
+  if (typeof path !== "string") throw new Error("Invalid canvas expression.");
+  if (key === "$item" && safeKey(path) && !path.startsWith("$")) {
+    if (row === emptyRow) return deferred;
+    if (object(row) && Object.hasOwn(row, path)) return row[path];
+  } else if (key === "$state" || key === "$bindState") {
+    if (key === "$state" && path.startsWith("/plugins/")) {
+      statePointer(path);
+      return deferred;
     }
-    if (!Object.hasOwn(catalog.data.components, element.type)) throw new Error(`Invalid Canvas component: ${element.type}`);
-    const declaration = catalog.data.components[element.type as keyof typeof catalog.data.components];
-    const bound = Object.values(element.props).some(isExpression);
-    if (!declaration || (!bound && !declaration.props.safeParse(element.props).success)) throw new Error(`Invalid Canvas component: ${element.type}`);
-    if (element.children !== undefined && (!Array.isArray(element.children) || element.children.some(child => typeof child !== "string"))) {
-      throw new Error("Canvas children must be element IDs.");
-    }
-    const shape = declaration ? propShape(declaration.props) : undefined;
-    if (shape && Object.keys(element.props).some(key => !Object.hasOwn(shape, key))) throw new Error("Canvas contains undeclared props.");
+    localPath(path);
+    return resolveApplicationValue({ $state: path }, state);
   }
-  const seen = new Set<string>();
-  function visit(id: string, depth: number) {
-    if (depth > MAX_DEPTH || seen.has(id) || !Object.hasOwn(elements, id)) throw new Error("Canvas graph is missing a child, cyclic, shared, or too deep.");
-    seen.add(id);
-    const element = elements[id] as { children?: string[] };
-    for (const child of element.children ?? []) visit(child, depth + 1);
-  }
-  visit(value.root, 0);
-  if (seen.size !== ids.length) throw new Error("Canvas has unreachable elements.");
-  return value as unknown as Spec;
+  throw new Error(`Invalid or missing canvas binding: ${key}.`);
 }
 
-/**
- * The Canvas contract as data for the OP-DBUS json_render plugin, which
- * validates saved and promoted canvases with it. Props are closed, matching
- * validateCanvasSpec's undeclared-prop rule.
- */
-export function canvasProfileExport() {
-  const components = Object.entries(canvasCatalog.data.components).map(([name, declaration]) => {
-    const props_schema = z.toJSONSchema(declaration.props, { target: "draft-7", io: "input" }) as Record<string, unknown>;
-    props_schema.additionalProperties = false;
-    return {
-      name,
-      description: declaration.description ?? "",
-      slots: declaration.slots ?? [],
-      props_schema,
-    };
-  });
-  return {
-    format: "3tched.canvas-profile.v1",
-    limits: { max_bytes: MAX_BYTES, max_elements: MAX_ELEMENTS, max_depth: MAX_DEPTH },
-    components,
-  };
-}
-
-const clip = (value: string) => value.slice(0, 400);
-
-/** A catalog canvas for one notebook: header plus the sources the door returned. */
-export function notebookCanvasSpec(notebook: NotebookDetail): Spec {
-  const sources = notebook.sources.slice(0, 200).map((source) => ({
-    id: clip(source.id),
-    title: clip(source.title || source.id),
-  }));
-  const header: Record<string, unknown> = {
-    title: clip(notebook.title || "Notebook"),
-    sourceCount: notebook.source_count,
-  };
-  if (notebook.url) header.url = clip(notebook.url);
-  if (notebook.emoji) header.emoji = clip(notebook.emoji);
-  return validateCanvasSpec({
-    root: "notebook",
-    elements: {
-      notebook: { type: "container", props: {}, children: ["header", "sources"] },
-      header: { type: "notebookHeader", props: header },
-      sources: { type: "notebookSourceList", props: { sources } },
-    },
-  });
-}
-
-/** Recognize UI data without treating ordinary JSON answers as a canvas. */
-function isCanvasPayload(source: string): boolean {
-  try {
-    const value: unknown = JSON.parse(source);
-    if (object(value) && Object.hasOwn(value, "elements") && object(value.elements)) return true;
-  } catch {
-    // The SDK also emits one JSON Patch operation per line.
-  }
-  const lines = source.trim().split(/\r?\n/).filter(line => line.trim());
-  let elements = false;
-  for (const line of lines) {
-    try {
-      const patch: unknown = JSON.parse(line);
-      if (!object(patch) || typeof patch.op !== "string" || typeof patch.path !== "string") return false;
-      if (patch.path === "/elements" || patch.path.startsWith("/elements/")) elements = true;
-    } catch {
-      return false;
-    }
-  }
-  return elements;
-}
-
-/** Validate a canvas. A missing component is registered from what was rendered, then the page uses that catalog element. */
-export function acceptCanvasSpec(value: unknown): { spec: Spec; registered: string[] } {
-  try {
-    return { spec: validateCanvasSpec(value), registered: [] };
-  } catch (error) {
-    if (!value || typeof value !== "object" || !Object.hasOwn(value, "elements")) throw error;
-    // Retained dashboard references are renderable as-is; only truly
-    // unknown types fall through to registered-component admission.
-    try {
-      return { spec: validateRetainedSpec(value), registered: [] };
-    } catch { /* not a retained spec either */ }
-    const admitted = admitUnregisteredElements(value as Spec, (type) => Object.hasOwn(canvasCatalog.data.components, type) || registeredComponent(type) !== undefined);
-    if (!admitted.registered.length) throw error;
-    return { spec: validateCanvasSpec(admitted.spec), registered: admitted.registered };
-  }
-}
-
-export function readCanvasResponse(content: string): { content: string; canvasSpec?: Spec; canvasSpecs?: Spec[]; scratch?: boolean; registered?: string[] } {
-  const extracted = extractComponentFences(content);
-  const defined = registerComponentDefinitions(extracted.bodies, validateCanvasSpec);
-  content = extracted.content;
-  const notes = [
-    defined.registered.length ? `Registered ${defined.registered.join(", ")} for human review. It is on screen and is not in the approved catalog yet.` : "",
-    defined.rejected.join(" "),
-  ].filter(Boolean);
-  const fences = [...content.matchAll(/^[ \t]*```([^\r\n`]*)\r?\n([\s\S]*?)\r?\n[ \t]*```[ \t]*(?=\r?\n|$)/gm)];
-  const registered = defined.registered.length ? { registered: defined.registered } : {};
-  if (!fences.length && !isCanvasPayload(content.trim())) {
-    return notes.length
-      ? { content: [content.trim(), ...notes].filter(Boolean).join("\n\n"), ...registered }
-      : { content, ...registered };
-  }
-  const canvasSpecs: Spec[] = [];
-  const prose: string[] = [];
-  const admitted: string[] = [];
-  let cursor = 0;
-  let rejected = false;
-  const blocks = fences.length ? fences : [{ 0: content, 1: "spec", 2: content.trim(), index: 0 }];
-  for (const [index, block] of blocks.entries()) {
-    const at = block.index!;
-    prose.push(content.slice(cursor, at));
-    cursor = at + block[0].length;
-    try {
-      if (index >= 32 || content.length > MAX_BYTES || block[2].length > MAX_BYTES) throw new Error("Canvas exceeds its size limit.");
-      const format = block[1].trim().toLowerCase();
-      const ui = format === "spec" || format === "json-render" ||
-        (["", "json", "jsonl"].includes(format) && isCanvasPayload(block[2]));
-      let spec: Spec;
-      if (ui) {
-        let parsed: unknown;
-        try { parsed = JSON.parse(block[2]); }
-        catch { parsed = undefined; }
-        if (parsed !== undefined) {
-          try {
-            const accepted = acceptCanvasSpec(parsed);
-            spec = accepted.spec;
-            admitted.push(...accepted.registered);
-          } catch { spec = compileChatCanvas(block[2]); }
-        } else {
-          spec = compileChatCanvas(block[2]);
-        }
+function data(value: unknown, state?: Record<string, unknown>, row?: unknown) {
+  if (Array.isArray(value)) {
+    for (const child of value) data(child, state, row);
+  } else if (object(value)) {
+    for (const [key, child] of Object.entries(value)) {
+      if (state && (key === "$state" || key === "$item") && Object.keys(value).length === 1) {
+        read(key, child, state, row);
       } else {
-        // Code is escaped by an existing catalog component, never executed.
-        spec = validateCanvasSpec({ root: "code", elements: {
-          code: { type: "text", props: { text: block[2] } },
-        } });
+        if (!safeKey(key) || key.startsWith("$") || ["html", "innerHTML", "dangerouslySetInnerHTML", "script", "style", "css"].includes(key) || (key === "className" && child !== null))
+          throw new Error("Unsafe canvas data.");
+        data(child, state, row);
       }
-      canvasSpecs.push(spec);
-    } catch {
-      prose.push(block[0]);
-      rejected = true;
     }
-  }
-  prose.push(content.slice(cursor));
-  const text = prose.join("").trim();
-  const reply = (text || (canvasSpecs.length ? "Rendered the requested interface." : content)) +
-    (rejected ? "\n\nThe generated interface did not pass catalog validation and was not rendered." : "");
-  if (admitted.length) notes.push(`Registered ${admitted.join(", ")} for human review. It is on screen and is not in the approved catalog yet.`);
-  const registeredNames = [...defined.registered, ...admitted];
-  return {
-    content: [reply.trim(), ...notes].filter(Boolean).join("\n\n"),
-    ...(canvasSpecs.length ? { canvasSpec: canvasSpecs[0], scratch: true } : {}),
-    ...(canvasSpecs.length > 1 ? { canvasSpecs } : {}),
-    ...(registeredNames.length ? { registered: registeredNames } : {}),
-  };
+  } else if (typeof value === "string" && /<(script|style)/i.test(value)) throw new Error("Executable canvas content is not allowed.");
 }
 
-/**
- * Backend spec validation via the sealed `json_render.validate_spec` method (Req 3.4).
- *
- * Runs AFTER local `validateCanvasSpec` passes. Calls the backend with the
- * spec as JSON; the backend checks the runtime catalog schema, element types,
- * prop contracts, and graph constraints with its full knowledge of the sealed
- * component set. Returns the spec unchanged on success, throws with the
- * backend's issue list on failure.
- *
- * The local check still runs first — it catches structural problems without a
- * round-trip and prevents malformed values from reaching the backend.
- */
-export async function validateSpecWithDoor(spec: Spec, door: DoorClient): Promise<Spec> {
-  const result = await door.call<{
-    valid: boolean;
-    issues: string[];
-    checked_elements: number;
-  }>("json_render", "validate_spec", { spec }, "json_render.read");
-  const body = result.result;
-  if (!body?.valid) {
-    const issues = Array.isArray(body?.issues) && body.issues.length
-      ? body.issues.join("; ")
-      : "spec did not pass catalog validation";
-    throw new Error(`Spec validation failed: ${issues}`);
+function checkElement(element: Record<string, unknown>, state: Record<string, unknown>, row: unknown) {
+  const name = element.type;
+  if (typeof name !== "string" || !object(element.props)) throw new Error("Invalid canvas element.");
+  const declaration = declarations.get(name);
+  if (!declaration) throw new Error(`Invalid Canvas component: ${name}`);
+  const fields: Record<string, unknown> = declaration.props_schema.properties;
+  let resolved = element.props;
+  const pending = new Set<string>();
+  for (const [key, value] of Object.entries(element.props)) {
+    const field = fields[key];
+    if (!safeKey(key) || !Object.hasOwn(fields, key) || !object(field)) throw new Error(`Undeclared prop: ${name}.${key}`);
+    const binding = object(value) ? Object.keys(value).find(prop => prop.startsWith("$")) : undefined;
+    if (field["x-required-binding"] && binding !== "$bindState") throw new Error(`${name}.${key} requires a writable binding.`);
+    if (key === "openPath") {
+      localPath(value);
+      if (typeof read("$state", value, state, row) !== "boolean") throw new Error("openPath requires a local boolean.");
+    }
+    if (binding && object(value)) {
+      if (Object.keys(value).length !== 1 || literalProps.has(key) || (binding === "$bindState" && !field["x-bindable"])) throw new Error("Invalid canvas binding.");
+      const bound = read(binding, value[binding], state, row);
+      if (resolved === element.props) resolved = { ...element.props };
+      if (bound === deferred) pending.add(key);
+      resolved[key] = bound === deferred ? null : bound;
+    } else data(value);
   }
-  return spec;
+  const result = canvasCatalog.data.components[name].props.safeParse(resolved);
+  if (!result.success && result.error.issues.some(issue => issue.path.length !== 1 || !pending.has(String(issue.path[0])))) throw new Error(`Invalid Canvas component: ${name}`);
+  if (!pending.size) checkComponentValues(name, resolved);
+  const visible = element.visible;
+  if (visible !== undefined && typeof visible !== "boolean") {
+    if (!object(visible) || Object.keys(visible).length > 2) throw new Error("Invalid visibility condition.");
+    const key = Object.hasOwn(visible, "$state") ? "$state" : "$item";
+    read(key, visible[key], state, row);
+    for (const [op, operand] of Object.entries(visible)) {
+      if (op === key || (op === "not" && operand === true) || (["eq", "neq"].includes(op) && (operand === null || typeof operand !== "object"))) continue;
+      throw new Error("Invalid visibility comparison.");
+    }
+  }
+  if (element.on === undefined) return;
+  if (!object(element.on)) throw new Error("Invalid canvas events.");
+  for (const [event, binding] of Object.entries(element.on)) {
+    if (!declaration.events.includes(event) || !object(binding) || !keysAre(binding, ["action", "params"]) || !object(binding.params)) throw new Error("Undeclared canvas event.");
+    const { action, params } = binding;
+    if (action === "setState") localPath(params.statePath);
+    else if (action === "invokePlugin" && (name === "Button" || name === "applicationButton") && event === "press") {
+      if (!isInvocation(params)) throw new Error("Invalid canvas invocation target or arguments.");
+      if (params.resultStatePath !== undefined) localPath(params.resultStatePath);
+    } else throw new Error("Undeclared canvas action or trigger.");
+    if (!canvasCatalog.data.actions[action].params.safeParse(params).success) throw new Error("Invalid canvas action parameters.");
+    data(params, state, row);
+  }
+}
+
+/** Check the flat graph before mounting it or dispatching a gallery action. */
+export function validateCanvasSpec(value: unknown): Spec {
+  if (!object(value) || !keysAre(value, ["root", "elements", "state"]) || typeof value.root !== "string" || !object(value.elements)) throw new Error("Invalid canvas spec.");
+  const state = value.state === undefined ? {} : value.state;
+  if (!object(state) || Object.keys(state).some(key => reserved.has(key))) throw new Error("Canvas state must be local.");
+  const limits = profile.limits;
+  const elements = value.elements;
+  const count = Object.keys(elements).length;
+  if (!count || count > limits.max_elements) throw new Error("Canvas exceeds its element limit.");
+  const stack = [{ node: value as unknown, depth: 0 }];
+  let nodes = 0;
+  while (stack.length) {
+    const { node, depth } = stack.pop()!;
+    if (++nodes > 32768 || depth > 64) throw new Error("Canvas exceeds its structure limit.");
+    if (node && typeof node === "object") for (const child of Object.values(node)) stack.push({ node: child, depth: depth + 1 });
+  }
+  if (new TextEncoder().encode(JSON.stringify(value)).length > limits.max_bytes) throw new Error("Canvas exceeds its byte limit.");
+  data(state);
+  const seen = new Set<string>();
+  let expanded = 0;
+  function visit(id: string, depth: number, rows: unknown[] | undefined, factor: number) {
+    expanded += factor;
+    if (depth > limits.max_depth || expanded > 2048 || seen.has(id) || !safeKey(id) || !/^[a-zA-Z0-9_-]{1,80}$/.test(id) || !Object.hasOwn(elements, id)) throw new Error("Invalid or oversized canvas graph.");
+    seen.add(id);
+    const element = elements[id];
+    if (!object(element) || !keysAre(element, elementKeys) || typeof element.type !== "string") throw new Error("Invalid canvas element.");
+    if (rows?.length) for (const row of rows) checkElement(element, state, row);
+    else checkElement(element, state, rows ? emptyRow : undefined);
+    const children = element.children === undefined ? [] : element.children;
+    if (!Array.isArray(children) || (children.length && !declarations.get(element.type)?.slots.length) || (element.type === "splitPane" && children.length !== 2)) throw new Error("Invalid canvas children.");
+    const repeat = element.repeat;
+    if (repeat !== undefined) {
+      if (!children.length || !object(repeat) || !keysAre(repeat, ["statePath", "key"])) throw new Error("Invalid canvas repeat.");
+      localPath(repeat.statePath);
+      const items = read("$state", repeat.statePath, state, undefined);
+      if (!Array.isArray(items) || items.length > 128) throw new Error("Repeat requires a bounded local array.");
+      if (repeat.key !== undefined) {
+        const key = repeat.key;
+        if (typeof key !== "string" || !safeKey(key)) throw new Error("Unsafe repeat key.");
+        const keys = new Set<string | number>();
+        for (const item of items) {
+          const id = object(item) ? item[key] : undefined;
+          if ((typeof id !== "string" && typeof id !== "number") || id === "" || keys.has(id)) throw new Error("Invalid or duplicate repeat key.");
+          keys.add(id);
+        }
+      }
+      rows = items;
+      factor *= Math.max(1, rows.length);
+    }
+    for (const child of children) {
+      if (typeof child !== "string") throw new Error("Canvas children must be element IDs.");
+      visit(child, depth + 1, rows, factor);
+    }
+  }
+  visit(value.root, 0, undefined, 1);
+  if (seen.size !== count) throw new Error("Canvas has unreachable elements.");
+  return value as unknown as Spec;
 }

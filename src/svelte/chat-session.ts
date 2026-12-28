@@ -5,14 +5,10 @@ import type {
   RouteSelection,
 } from "../chat/chat-adapter";
 import type { ResolvedChatContext } from "../chat/chat-mode";
-import { notebookIdFromNamespace } from "../chat/chat-mode";
 import type { DoorChatAdapter } from "../chat/door-chat-adapter";
-import { registerScratchCatalogObject, removeScratchCatalogObject } from "../json-render/references/chat-scratch";
-import { acceptCanvasSpec, validateCanvasSpec } from "../json-render/references/canvas-contract";
-import { findDashboardReference } from "../json-render/references/dashboard-examples";
-import { adoptPromotedEntries, registeredComponent } from "../json-render/references/registered-components";
+import { validateCanvasSpec } from "../json-render/references/canvas-contract";
 import { isValidatedApplicationSpec } from "../json-render/references/application-validation";
-import { reviewTitle, submitHumanReview } from "../chat/review-lanes";
+import { reviewTitle } from "../chat/review-lanes";
 
 export interface ChatRuntime {
   adapter: ChatAdapter;
@@ -29,8 +25,6 @@ export interface ThreadMessage extends ChatMessage {
   /** Pending and failed turns stay visible without becoming provider conversation. */
   historyEligible?: boolean;
   canvasSpec?: Spec;
-  canvasSpecs?: Spec[];
-  savedCanvases?: number[];
   prompt?: string;
   saved?: boolean;
   saving?: boolean;
@@ -90,8 +84,8 @@ export class ChatSession {
       this.dispatchGeneration++;
     this.dispatchKey = nextKey;
     if (this.runtime && this.runtime.adapter !== runtime.adapter) {
-      for (const scope of this.threads.keys()) removeScratchCatalogObject(scope);
       this.threads.clear();
+      this.conversationIds.clear();
     }
     this.runtime = runtime;
     if (!this.threads.has(runtime.scopeKey))
@@ -124,7 +118,6 @@ export class ChatSession {
 
   clear() {
     if (!this.runtime || this.current.sending) return;
-    removeScratchCatalogObject(this.runtime.scopeKey);
     this.runtime.clearCanvas?.();
     this.threads.set(this.runtime.scopeKey, emptyThread());
     this.notify();
@@ -132,11 +125,13 @@ export class ChatSession {
 
   applicationInvoker() {
     const runtime = this.runtime;
-    return async (plugin: string, method: string, capability: string, args: Record<string, unknown>, hash: string) => {
+    const generation = this.dispatchGeneration;
+    return async (plugin: string, method: string, args: Record<string, unknown>, pin?: { capability: string; hash: string }) => {
       if (this.disposed || !runtime || this.runtime?.adapter !== runtime.adapter || this.runtime.scopeKey !== runtime.scopeKey || !runtime.adapter.invokeApplicationAction)
         throw new Error("Application identity or scope is unavailable.");
-      const result = await runtime.adapter.invokeApplicationAction(plugin, method, capability, args, hash);
-      if (this.disposed || this.runtime?.adapter !== runtime.adapter || this.runtime.scopeKey !== runtime.scopeKey)
+      if (generation !== this.dispatchGeneration) throw new Error("Action context changed. Regenerate the canvas.");
+      const result = await runtime.adapter.invokeApplicationAction(plugin, method, args, pin);
+      if (this.disposed || generation !== this.dispatchGeneration || this.runtime?.adapter !== runtime.adapter || this.runtime.scopeKey !== runtime.scopeKey)
         throw new Error("Application context changed; outcome may have completed. Do not retry automatically.");
       return result;
     };
@@ -148,6 +143,25 @@ export class ChatSession {
     const id = crypto.randomUUID();
     this.conversationIds.set(scope, id);
     return id;
+  }
+
+  /** Mirror a completed SDK turn into the same scope as non-streaming callers.
+   * The SDK already dispatched it; never submit it again. */
+  receiveTurn(runtime: ChatRuntime, prompt: string, id: string, content: string, canvasSpec: Spec | undefined, historyEligible: boolean) {
+    if (this.disposed || this.runtime?.adapter !== runtime.adapter || runtime.scopeKey !== this.scopeKey) return;
+    this.update(runtime.scopeKey, {
+      messages: [
+        ...this.current.messages,
+        { id: `svelte-user-${++this.sequence}`, role: "user", content: prompt, historyEligible },
+        { id, role: "agent", content, prompt, canvasSpec, historyEligible },
+      ],
+      draft: "",
+      error: null,
+    });
+    if (canvasSpec) {
+      runtime.setCanvas(canvasSpec);
+      if (runtime.context?.mode === "ui_render") void this.save(id, runtime);
+    }
   }
 
   async submit(text = this.current.draft) {
@@ -162,8 +176,6 @@ export class ChatSession {
       return;
     const { adapter, scopeKey, context } = runtime;
     const route = { ...runtime.route };
-    const dispatchGeneration = this.dispatchGeneration;
-    const dispatchKey = dispatchContextKey(runtime);
     const user: ThreadMessage = {
       id: `svelte-user-${++this.sequence}`,
       role: "user",
@@ -184,52 +196,20 @@ export class ChatSession {
     });
     const stillOwned = () =>
       !this.disposed && this.runtime?.adapter === adapter;
-    const readyToDispatch = () => {
-      if (!stillOwned()) return false;
-      if (
-        this.dispatchGeneration !== dispatchGeneration ||
-        dispatchContextKey(this.runtime!) !== dispatchKey
-      )
-        throw new Error("Chat context or model changed before dispatch. Send again from the intended chat.");
-      return true;
-    };
     let responseCompleted = false;
     try {
-      if (!readyToDispatch()) return;
-      const remote =
-        adapter.kind === "remote" ? (adapter as DoorChatAdapter) : null;
-      const notebookId =
-        context?.mode === "notebook_lm"
-          ? notebookIdFromNamespace(context.memory_namespace)
-          : null;
-      const notebook =
-        notebookId && remote?.getNotebook
-          ? await remote.getNotebook(notebookId).catch(() => null)
-          : undefined;
-      if (!readyToDispatch()) return;
-      const catalog =
-        remote?.gallery && context && context.mode !== "personal" && context.mode !== "ui_render"
-          ? await remote.gallery.activeCatalog().catch(() => [])
-          : undefined;
-      if (catalog?.length) adoptPromotedEntries(catalog, validateCanvasSpec);
-      if (!readyToDispatch()) return;
       const response = await adapter.submit({
         id: this.conversationId(scopeKey),
         message,
         history,
         route,
         mode: context?.mode,
-        notebook,
-        catalog,
       });
       if (!stillOwned()) return;
-      await this.keepRegistered(response.registered);
       responseCompleted = response.historyEligible !== false;
       const reply = {
         ...response.message,
         id: `svelte-reply-${++this.sequence}`,
-        canvasSpec: response.canvasSpec,
-        canvasSpecs: response.canvasSpecs,
         prompt: message,
         historyEligible: responseCompleted,
       };
@@ -245,35 +225,14 @@ export class ChatSession {
           ? { draft: this.threads.get(scopeKey)!.draft || message }
           : {}),
       });
-      const incoming = response.canvasSpecs ?? (response.canvasSpec ? [response.canvasSpec] : []);
-      const admittedNames: string[] = [];
-      const canvases = incoming.flatMap((spec) => {
-        try {
-          const accepted = acceptCanvasSpec(spec);
-          admittedNames.push(...accepted.registered);
-          return [accepted.spec];
-        } catch {
-          return [];
-        }
-      });
-      for (const spec of canvases) registerScratchCatalogObject(scopeKey, spec);
-      if (canvases.length) {
-        const thread = this.threads.get(scopeKey);
-        if (thread) {
-          this.update(scopeKey, {
-            messages: thread.messages.map((item) => item.id === reply.id
-              ? { ...item, canvasSpec: canvases[0], canvasSpecs: canvases }
-              : item),
-          });
-        }
-        await this.keepRegistered(admittedNames);
-        runtime.setCanvas(canvases[canvases.length - 1]);
-        if (context?.mode === "ui_render") {
-          for (let index = 0; index < canvases.length && stillOwned(); index++) {
-            await this.save(reply.id, runtime, index);
-            if (!this.threads.get(scopeKey)?.messages.find(item => item.id === reply.id)?.savedCanvases?.includes(index)) break;
-          }
-        }
+      if (responseCompleted && response.canvasSpec) {
+        const canvasSpec = validateCanvasSpec(response.canvasSpec);
+        this.update(scopeKey, {
+          messages: this.threads.get(scopeKey)!.messages.map(item =>
+            item.id === reply.id ? { ...item, canvasSpec } : item),
+        });
+        runtime.setCanvas(canvasSpec);
+        if (context?.mode === "ui_render" && this.scopeKey === scopeKey) await this.save(reply.id, runtime);
       }
     } catch (error) {
       if (stillOwned())
@@ -288,14 +247,6 @@ export class ChatSession {
     }
   }
 
-  /** Load compositions promoted from the UI renderer into the catalog the next page uses. */
-  async prepareCatalog(): Promise<void> {
-    const remote = this.runtime?.adapter.kind === "remote" ? (this.runtime.adapter as DoorChatAdapter) : null;
-    if (!remote?.gallery) return;
-    const entries = await remote.gallery.activeCatalog().catch(() => []);
-    if (entries.length) adoptPromotedEntries(entries, validateCanvasSpec);
-  }
-
   /** A route's view: the same door request as a chat turn, but nothing enters the transcript. */
   async generateView(prompt: string, title: string): Promise<RenderedView> {
     const runtime = this.runtime;
@@ -306,41 +257,26 @@ export class ChatSession {
       if (this.disposed || this.runtime?.adapter !== runtime.adapter || generation !== this.dispatchGeneration)
         throw new Error("Chat context or model changed while rendering the view.");
     };
-    await this.prepareCatalog();
-    requireCurrent();
-    if (prompt.includes("(route /catalog") || prompt.includes("(route /gallery")) {
-      const page = findDashboardReference(prompt.includes("(route /catalog") ? "catalog" : "gallery");
-      if (page) return { spec: page.spec };
-    }
     const remote = runtime.adapter.kind === "remote" ? (runtime.adapter as DoorChatAdapter) : null;
     const context = runtime.context;
-    const catalog =
-      remote?.gallery && context && context.mode !== "ui_render"
-        ? await remote.gallery.activeCatalog().catch(() => [])
-        : undefined;
-    requireCurrent();
     const response = await runtime.adapter.submit({
       id: crypto.randomUUID(),
       message: prompt,
       history: [],
       route: { ...runtime.route },
       mode: context?.mode,
-      catalog,
     });
     requireCurrent();
-    const spec = response.canvasSpecs?.[0] ?? response.canvasSpec;
+    const spec = response.canvasSpec;
     const text = response.message.content.trim();
     if (!spec || response.historyEligible === false) throw new Error(text || "The chatbot did not return a view.");
-    const accepted = remote ? acceptCanvasSpec(spec) : { spec, registered: [] as string[] };
-    const validated = accepted.spec;
+    const validated = validateCanvasSpec(spec);
     let candidateId: string | undefined;
     if (remote?.gallery && context) {
       const candidate = await remote.gallery.saveCandidate({ spec: validated, title, prompt, mode: context.mode }).catch(() => undefined);
       requireCurrent();
       candidateId = candidate?.candidate_id;
     }
-    await this.keepRegistered([...(response.registered ?? []), ...accepted.registered]);
-    requireCurrent();
     return { spec: validated, candidateId, ...(text && text !== "Rendered the requested interface." ? { note: text } : {}) };
   }
 
@@ -350,8 +286,6 @@ export class ChatSession {
     const remote = runtime?.adapter.kind === "remote" ? runtime.adapter as DoorChatAdapter : null;
     if (!runtime?.context || !remote?.gallery) throw new Error("Saved views are unavailable in this session.");
     const generation = this.dispatchGeneration;
-    await this.prepareCatalog();
-    if (this.disposed || generation !== this.dispatchGeneration) throw new Error("Chat context changed while restoring the view.");
     const candidate = await remote.gallery.getCandidate(candidateId);
     if (this.disposed || this.runtime?.adapter !== runtime.adapter || generation !== this.dispatchGeneration)
       throw new Error("Chat context changed while restoring the view.");
@@ -360,29 +294,15 @@ export class ChatSession {
     return { spec: validateCanvasSpec(candidate.spec), candidateId };
   }
 
-  /** Save components this reply defined so the UI renderer gallery can promote them. */
-  private async keepRegistered(names: string[] | undefined): Promise<void> {
-    const runtime = this.runtime;
-    const remote = runtime?.adapter.kind === "remote" ? (runtime.adapter as DoorChatAdapter) : null;
-    const gallery = remote?.gallery;
-    const context = runtime?.context;
-    if (!names?.length || !gallery || !context) return;
-    await Promise.all(names.map(async (name) => {
-      const component = registeredComponent(name);
-      if (!component) return;
-      await submitHumanReview(gallery, component, context.mode).catch(() => undefined);
-    }));
-  }
-
-  async save(id: string, runtime = this.runtime, canvasIndex = 0) {
+  async save(id: string, runtime = this.runtime) {
     if (!runtime || runtime.adapter.kind !== "remote" || !runtime.context)
       return;
     const gallery = (runtime.adapter as DoorChatAdapter).gallery;
     const message = this.threads
       .get(runtime.scopeKey)
       ?.messages.find((item) => item.id === id);
-    const spec = message?.canvasSpecs?.[canvasIndex] ?? (canvasIndex === 0 ? message?.canvasSpec : undefined);
-    if (!gallery || !spec || !message || message.savedCanvases?.includes(canvasIndex) || (canvasIndex === 0 && message.saved) || message.saving)
+    const spec = message?.canvasSpec;
+    if (!gallery || !spec || !message || message.saved || message.saving)
       return;
     if (isValidatedApplicationSpec(message.canvasSpec)) {
       this.update(runtime.scopeKey, { saveStatus: "Applications belong to committed chat responses, not the static gallery." });
@@ -408,14 +328,13 @@ export class ChatSession {
     };
     updateMessage({ saving: true });
     try {
-      const name = `${message.prompt ?? "Chat result"}${(message.canvasSpecs?.length ?? 0) > 1 ? ` · Block ${canvasIndex + 1}` : ""}`;
       await gallery.saveCandidate({
         spec,
-        title: reviewTitle("catalog", name),
+        title: reviewTitle("catalog", message.prompt ?? "Chat result"),
         prompt: message.prompt,
         mode: runtime.context.mode,
       });
-      updateMessage({ saved: canvasIndex === 0 || message.saved, savedCanvases: [...(message.savedCanvases ?? []), canvasIndex], saving: false }, "Saved as a catalog candidate.");
+      updateMessage({ saved: true, saving: false }, "Saved as a catalog candidate.");
     } catch (error) {
       updateMessage(
         { saving: false },
@@ -426,7 +345,7 @@ export class ChatSession {
 
   dispose() {
     this.disposed = true;
-    for (const scope of this.threads.keys()) removeScratchCatalogObject(scope);
+    this.conversationIds.clear();
     this.listeners.clear();
     this.threads.clear();
   }

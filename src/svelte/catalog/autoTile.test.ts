@@ -13,15 +13,15 @@ function board(reorderable = true): Spec {
         props: { reorderable },
         children: ["alpha", "beta", "gamma"],
       },
-      alpha: { type: "text", props: { text: "Alpha" } },
-      beta: { type: "text", props: { text: "Beta" } },
-      gamma: { type: "text", props: { text: "Gamma" } },
+      alpha: { type: "Text", props: { text: "Alpha" } },
+      beta: { type: "Text", props: { text: "Beta" } },
+      gamma: { type: "Text", props: { text: "Gamma" } },
     },
   };
 }
 function labels() {
-  return [...document.querySelectorAll(".sortable-tile .canvas-copy")].map(
-    (node) => node.textContent,
+  return [...document.querySelectorAll(".sortable-tile")].map(
+    (node) => node.textContent?.trim(),
   );
 }
 it("reorders with keyboard, preserves content, cancels and resets the board", async () => {

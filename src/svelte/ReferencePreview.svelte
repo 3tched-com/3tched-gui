@@ -1,11 +1,18 @@
 <script lang="ts">
   import SpecRenderer from "./SpecRenderer.svelte";
   import { dashboardReferences } from "../json-render/references/dashboard-examples";
+  import { governanceReferences } from "../json-render/references/governance-examples";
+  import { storyReferences } from "../json-render/references/story-examples";
+  const references = [
+    ...dashboardReferences,
+    ...storyReferences.map(item => ({ ...item, section: "Walkthrough", id: `story/${item.id}` })),
+    ...governanceReferences.map(item => ({ ...item, section: "Governance", id: `gov/${item.id}` })),
+  ];
   let selected = $state(
     new URLSearchParams(window.location.search).get("menu") ?? "overview",
   );
   let reference = $derived(
-    dashboardReferences.find((item) => item.id === selected) ??
+    references.find((item) => item.id === selected) ??
       dashboardReferences[0],
   );
 </script>
@@ -15,7 +22,7 @@
     <label for="reference-menu">Reference menu </label><select
       id="reference-menu"
       bind:value={selected}
-      >{#each dashboardReferences as item (item.id)}<option value={item.id}
+      >{#each references as item (item.id)}<option value={item.id}
           >{item.section} / {item.label}</option
         >{/each}</select
     >

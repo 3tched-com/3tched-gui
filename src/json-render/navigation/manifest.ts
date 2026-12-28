@@ -1,6 +1,5 @@
 import type { Spec } from "@json-render/core";
-import { legacyOutline } from "../references/legacy-outlines";
-import { registeredComponentPrompt } from "../references/registered-components";
+import { catalogPresentationMessage } from "../references/reference-chat";
 
 /** Sections the shell may show. No section outside this list is permitted. */
 export const SECTION_ORDER = ['Chat', 'UI Model', 'Control', 'Agent', 'Infrastructure', 'ZeroClaw', 'Settings', 'Blobs', 'Plugins', 'Coming Soon'] as const;
@@ -132,38 +131,6 @@ export function visibleMenu(capabilities: readonly string[] | undefined, manifes
     .filter((section) => section.items.length > 0);
 }
 
-const MENU_REQUEST = "Render the application menu bar from these parameters.";
-const MENU_PARAMETERS = "Parameters:";
-
-/** The chatbot renders the menu itself; the sections and items travel as prompt parameters. */
-export function menuPrompt(sections: NavSection[]): string {
-  const parameters = sections.map((section) => ({
-    id: section.id,
-    label: section.label,
-    items: section.items.map(({ label, route, wip, wipReason, placeholder }) => ({
-      label,
-      route,
-      ...(wip ? { wip, ...(wipReason ? { wipReason } : {}) } : {}),
-      ...(placeholder ? { placeholder } : {}),
-    })),
-  }));
-  return [
-    MENU_REQUEST,
-    'Use one menuBar with label "Main" as the root. Inside it put one menuSection per section (id, label), in the given order.',
-    "Inside each section put one menuItem per item (label, route, wip, placeholder), in the given order. Items whose route is null are placeholders.",
-    "Return exactly one spec block and no other text.",
-    `${MENU_PARAMETERS} ${JSON.stringify(parameters)}`,
-  ].join("\n");
-}
-
-/** Offline stand-in for the chatbot: the same parameters, rendered deterministically. */
-export function localMenuSpec(message: string): Spec | null {
-  if (!message.startsWith(MENU_REQUEST)) return null;
-  const json = message.slice(message.lastIndexOf(MENU_PARAMETERS) + MENU_PARAMETERS.length).trim();
-  const sections = JSON.parse(json) as Array<{ id: string; label: string; items: Array<Partial<NavItem>> }>;
-  return menuSpec(sections);
-}
-
 /** Navigation is available before inference; the manifest is its only data source. */
 export function menuSpec(sections: Array<{ id: string; label: string; items: Array<Partial<NavItem>> }>): Spec {
   const elements: Spec["elements"] = {
@@ -197,24 +164,11 @@ export interface RouteMatch {
   item: NavItem;
 }
 
-export const PAGE_REQUEST = "Render this page of the 3tched operations dashboard:";
-
-/** A page request carries the old design's content (sections, fields, text), never its layout. */
+/** Page intent only. The shell already owns navigation, chat and model controls. */
 export function pagePrompt({ section, item }: RouteMatch): string {
-  const outline = legacyOutline(item.id);
-  return [
-    `${PAGE_REQUEST} "${section.label} › ${item.label}" (route ${item.route}${item.wip ? ", work in progress" : ""}).`,
-    "This spec is only the selected page region. The surrounding shell already renders navigation, model controls and chat. Do not include a chat, menu, settings, or model picker.",
-    outline
-      ? `The old design of this page covered: ${outline}. Take only what the page is about from it; the layout is yours to design.`
-      : "",
-    "Compose it from the catalog components. Show only data returned by authorized reads. If data is unavailable, say so plainly; do not invent metrics, health, successful actions or sample values. Read-only data gets no action buttons. WIP pages get no mutation controls. A control requires an existing declared action and the caller's grant.",
-    "If nothing in the catalog fits part of the page, define a new component in a component fence before the spec. The fence is JSON with name, description, and spec. name is PascalCase. spec uses only components already in the catalog. Use the new component in this page as type catalogComponent with props.name set to that name. It is registered in the catalog for the next page. Components promoted from the UI renderer are registered the same way.",
-    registeredComponentPrompt(),
-    "Return exactly one spec block.",
-  ]
-    .filter(Boolean)
-    .join(" ");
+  return catalogPresentationMessage(
+    `Render the ${section.label} › ${item.label} page region without shell controls.${item.wip ? " Work in progress: read only." : ""}`,
+  );
 }
 
 export function matchRoute(pathname: string, manifest = navigationManifest): RouteMatch | null {

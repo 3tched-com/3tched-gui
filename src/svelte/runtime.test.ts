@@ -17,7 +17,7 @@ const result: ChatResponse = {
   message: { id: "generated", role: "agent", content: "Your interface" },
   canvasSpec: {
     root: "welcome",
-    elements: { welcome: { type: "heading", props: { text: "Welcome", level: 1 } } },
+    elements: { welcome: { type: "Heading", props: { text: "Welcome", level: "h1" } } },
   },
 };
 function setup(submit: ChatAdapter["submit"] = vi.fn().mockResolvedValue(result)) {
@@ -102,7 +102,7 @@ describe("post-login interface lifecycle", () => {
     const runtime = setup(() => pending.promise);
     const loading = runtime.loadInterface();
     const latest = {
-      root: "latest", elements: { latest: { type: "text", props: { text: "User result" } } },
+      root: "latest", elements: { latest: { type: "Text", props: { text: "User result" } } },
     };
     runtime.setCanvas(latest);
     pending.resolve(result);

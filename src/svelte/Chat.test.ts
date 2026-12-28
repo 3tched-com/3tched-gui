@@ -43,7 +43,6 @@ describe("AI Elements chat interactions", () => {
     await fireEvent.input(input, {
       target: { value: "First line\nSecond line" },
     });
-    // The React boundary flushes asynchronously; wait until it reflects the draft.
     await waitFor(() => expect(input).toHaveValue("First line\nSecond line"));
     await fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
     await fireEvent.keyDown(input, { key: "Enter", isComposing: true });
@@ -57,7 +56,7 @@ describe("AI Elements chat interactions", () => {
     await waitFor(() => expect(input).toHaveValue(""));
   });
 
-  it("sends a reference command and resets the transcript with focus restored", async () => {
+  it("passes a slash-prefixed question through unchanged and resets the transcript with focus restored", async () => {
     const { adapter } = setup();
     const input = await screen.findByRole("textbox", { name: "Message" });
     await fireEvent.input(input, { target: { value: "/ui-reference btrfs" } });

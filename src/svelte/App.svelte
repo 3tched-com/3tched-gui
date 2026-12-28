@@ -4,7 +4,6 @@
   import { connect, type Gate } from "./connect";
   import { createLocalChatAdapter } from "../chat/local-chat-adapter";
   import type { DoorChatAdapter } from "../chat/door-chat-adapter";
-  import { findDashboardReference } from "../json-render/references/dashboard-examples";
   import RuntimeHost from "./RuntimeHost.svelte";
   import SpecRenderer from "./SpecRenderer.svelte";
   import GalleryPanel from "./GalleryPanel.svelte";
@@ -23,7 +22,6 @@
     return value.length > 1 ? value.replace(/\/+$/, "") : value;
   });
   const referenceView = $derived(path === "/catalog" || path === "/gallery" ? path.slice(1) : null);
-  const reference = $derived(referenceView ? findDashboardReference(referenceView) : undefined);
   let shownSpec = $state.raw<Spec | null>(null);
   let elevation = $state.raw<Elevation | null>(null);
 
@@ -121,14 +119,14 @@
           <SpecRenderer spec={toolApprovalSpec} />
           <main
             class="sc-canvas"
-            class:sc-takeover={!referenceView && CHAT_PURPOSES.includes(runtime.surfacePurposes["/chat"]) && Boolean(runtime.canvasSpec)}
+            class:sc-takeover={Boolean(referenceView || runtime.canvasSpec || runtime.preview)}
             aria-label="Interface canvas"
           >
-            {#if reference?.spec}
-              <SpecRenderer spec={shownSpec ?? reference.spec} />
+            {#if referenceView}
+              {#if shownSpec}<SpecRenderer spec={shownSpec} />{/if}
               {#if runtime.adapter.kind === "remote"}
                 {@const remote = runtime.adapter as DoorChatAdapter}
-                {#if remote.gallery && referenceView}
+                {#if remote.gallery}
                   {#key referenceView}<GalleryPanel
                     gallery={remote.gallery}
                     view={referenceView === "gallery" ? "candidates" : "catalog"}
@@ -137,9 +135,18 @@
                     onShow={(spec) => (shownSpec = spec)}
                   />{/key}
                 {/if}
+              {:else}
+                <a href="/reference.html">Open the offline reference library</a>
               {/if}
-            {:else if runtime.canvasSpec}
-              {#key runtime.renderRevision}<SpecRenderer spec={runtime.canvasSpec} />{/key}
+            {:else if runtime.canvasSpec || runtime.preview}
+              {#if runtime.preview}
+                <div inert aria-label="Canvas preview"><SpecRenderer spec={runtime.preview} /></div>
+              {/if}
+              {#if runtime.canvasSpec}
+                <div hidden={!!runtime.preview}>
+                  {#key runtime.renderRevision}<SpecRenderer spec={runtime.canvasSpec} interactive={!runtime.preview} />{/key}
+                </div>
+              {/if}
             {:else if !CHAT_PURPOSES.includes(runtime.surfacePurposes["/chat"])}
               <p role="status">{runtime.interfaceError ?? "Planting the seed."}</p>
             {/if}

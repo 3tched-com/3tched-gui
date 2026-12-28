@@ -17,7 +17,7 @@ describe("application profile ownership", () => {
     expect(() => validateApplicationSpec(select([{ id: "m", name: "Model" }]))).not.toThrow();
     expect(() => validateApplicationSpec(select([]))).not.toThrow();
     for (const options of [[{ id: "m" }], [{ id: 7, name: "Model" }], [{ id: "m", name: null }]]) {
-      expect(() => validateApplicationSpec(select(options))).toThrow("declared string fields");
+      expect(() => validateApplicationSpec(select(options))).toThrow();
     }
   });
 

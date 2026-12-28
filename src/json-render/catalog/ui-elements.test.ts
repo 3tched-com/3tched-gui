@@ -6,13 +6,13 @@ import { appCatalog } from "./catalog";
 import { chatRegistry } from "./chat-registry";
 import {
   canvasCatalog,
-  canvasProfileExport,
   validateCanvasSpec,
 } from "../references/canvas-contract";
 import {
   uiElementExamples,
   uiElementExampleSpec,
 } from "../references/ui-element-examples";
+import profile from "../../../references/canvas-profile.json";
 import SpecRenderer from "../../svelte/SpecRenderer.svelte";
 import UiCatalogPreview from "../../svelte/UiCatalogPreview.svelte";
 import * as components from "../../svelte/catalog/ui-components";
@@ -29,7 +29,6 @@ describe("100 approved UI elements", () => {
     expect(names).toHaveLength(100);
     expect(Object.keys(components).sort()).toEqual([...names].sort());
     expect(Object.keys(uiElementExamples).sort()).toEqual([...names].sort());
-    const profile = canvasProfileExport();
     for (const name of names) {
       expect(chatCatalog.data.components).not.toHaveProperty(name);
       expect(canvasCatalog.data.components).not.toHaveProperty(name);

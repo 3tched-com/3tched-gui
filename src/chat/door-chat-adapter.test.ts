@@ -94,13 +94,14 @@ const config = {
   identity: { kind: "oia1" as const, assertion: "QUJDRA==" },
 };
 
-function sse() {
+function sse(spec?: object) {
   return new Response(
     [
       `data: ${JSON.stringify({ type: "text-start", id: "t" })}\n\n`,
       `data: ${JSON.stringify({ type: "text-delta", id: "t", delta: "answer" })}\n\n`,
       `data: ${JSON.stringify({ type: "text-end", id: "t" })}\n\n`,
-      `data: ${JSON.stringify({ type: "finish" })}\n\n`,
+      ...(spec ? [`data: ${JSON.stringify({ type: "data-spec", data: { type: "flat", spec } })}\n\n`] : []),
+      `data: ${JSON.stringify({ type: "finish", messageMetadata: { status: "complete" } })}\n\n`,
       "data: [DONE]\n\n",
     ].join(""),
     { status: 200, headers: { "content-type": "text/event-stream" } },
@@ -120,7 +121,8 @@ describe("door chat adapter", () => {
   );
   it("loads the picker and posts {id, messages, mode, options} without chat_router or chat_response", async () => {
     const calls = mockDoor();
-    const fetch = vi.fn(async () => sse());
+    const confirmed = { root: "notice", elements: { notice: { type: "Text", props: { text: "Confirmed" } } } };
+    const fetch = vi.fn(async () => sse(confirmed)).mockResolvedValueOnce(sse());
     const original = globalThis.fetch;
     globalThis.fetch = fetch as typeof fetch;
     try {
@@ -144,13 +146,15 @@ describe("door chat adapter", () => {
         mode: "project",
       });
       expect(reply.message.content).toContain("answer");
-      await adapter.submit({
+      expect(reply.canvasSpec).toBeUndefined();
+      const rendered = await adapter.submit({
         id: CONVERSATION,
         message: "Again",
         history: [],
         route: { providerId: "opencode", modelId: "grok-4.7" },
         mode: "project",
       });
+      expect(rendered.canvasSpec).toEqual(confirmed);
       await expect(adapter.controlPlane.set(
         { providerId: "opencode", modelId: "grok-4.7" },
         vi.fn(),

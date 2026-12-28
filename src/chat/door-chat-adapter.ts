@@ -1,6 +1,6 @@
 import { readUiAuthoringGuide, SelectionGuide } from "./plugin-guide";
-import { readMountedCatalog } from "./mounted-catalog";
-import { readCanvasResponse, validateCanvasSpec } from "../json-render/references/canvas-contract";
+import { mountedAction, readMountedCatalog } from "./mounted-catalog";
+import { validateCanvasSpec } from "../json-render/references/canvas-contract";
 /**
  * ChatAdapter backed by the container door.
  *
@@ -141,22 +141,6 @@ export interface DoorChatAdapter extends ChatAdapter {
  * Read admitted catalog choices. Browser connections may defer the provider
  * refresh until their runtime mounts, so stored choices can render first.
  */
-/** A fenced spec stays a spec. Plain text still mounts, as one text element. */
-export function replyPresentation(content: string) {
-  const rendered = readCanvasResponse(content ?? "");
-  if (rendered.canvasSpec) return rendered;
-  const text = (rendered.content || content || "").trim().slice(0, 4000) || "The chatbot returned an empty reply.";
-  try {
-    const canvasSpec = validateCanvasSpec({
-      root: "reply",
-      elements: { reply: { type: "text", props: { text } } },
-    });
-    return { ...rendered, content: rendered.content || text, canvasSpec };
-  } catch {
-    return rendered;
-  }
-}
-
 export async function connectDoorChatAdapter(
   config: DoorConfig,
   options: { refreshOnLoad?: boolean | "background" } = {},
@@ -317,8 +301,15 @@ export async function connectDoorChatAdapter(
       pluginFeeds.restart();
     },
 
-    async invokeApplicationAction(plugin, method, capability, args, schemaHash) {
-      return (await client.call(plugin, method, args, capability, { expectedSchemaHash: schemaHash })).result;
+    async invokeApplicationAction(plugin, method, args, pin) {
+      const generation = contextGeneration;
+      if (!pin) {
+        const catalog = await readMountedCatalog(client, plugin);
+        if (generation !== contextGeneration || config.signal?.aborted) throw new Error("Chat context changed before action dispatch.");
+        const target = catalog.views.flatMap(view => view.plugins).find(entry => entry.plugin_id === plugin);
+        pin = mountedAction(target, method, args);
+      }
+      return (await client.call(plugin, method, args, pin.capability, { expectedSchemaHash: pin.hash })).result;
     },
     getChatContext: () => getChatContext(client),
     selectChatMode: (request) => {
@@ -432,23 +423,11 @@ export async function connectDoorChatAdapter(
         }
         responseSequence += 1;
         const text = collected.text.trim();
-        let canvasSpec;
-        if (collected.spec) {
-          try { canvasSpec = validateCanvasSpec(collected.spec); } catch { canvasSpec = undefined; }
-        }
-        if (canvasSpec) {
-          return {
-            message: { id: `door-${responseSequence}`, role: "agent", content: text || "Rendered interface." },
-            canvasSpec,
-            historyEligible: true,
-          };
-        }
-        const presented = replyPresentation(text);
+        const canvasSpec = collected.spec === undefined ? undefined : validateCanvasSpec(collected.spec);
         return {
-          message: { id: `door-${responseSequence}`, role: "agent", content: presented.content || text || "The chatbot returned an empty reply." },
+          message: { id: `door-${responseSequence}`, role: "agent", content: text || (canvasSpec ? "View returned on the canvas." : "The chatbot returned an empty reply.") },
           historyEligible: true,
-          ...(presented.canvasSpec ? { canvasSpec: presented.canvasSpec } : {}),
-          ...(presented.canvasSpecs ? { canvasSpecs: presented.canvasSpecs } : {}),
+          canvasSpec,
         };
       } catch (error) {
         responseSequence += 1;

@@ -9,11 +9,8 @@ import type {
 } from "../chat/chat-adapter";
 import type { ResolvedChatContext } from "../chat/chat-mode";
 import { chatScopeKey } from "../chat/chat-scope";
-import { removeScratchCatalogObject } from "../json-render/references/chat-scratch";
-import { acceptCanvasSpec } from "../json-render/references/canvas-contract";
-import { registeredComponent } from "../json-render/references/registered-components";
-import type { UiGallery } from "../chat/ui-gallery";
-import { submitHumanReview } from "../chat/review-lanes";
+import { validateCanvasSpec } from "../json-render/references/canvas-contract";
+import { catalogPresentationMessage } from "../json-render/references/reference-chat";
 import type { ChatRuntime } from "./chat-session";
 
 
@@ -43,6 +40,7 @@ export class Runtime {
   /** Sealed surface purposes by path. Empty means unknown: no takeover, everything else keeps working. */
   surfacePurposes = $state.raw<Record<string, string>>({});
   readonly canvases = new SvelteMap<string, Spec>();
+  preview = $state.raw<Spec | null>(null);
   layout = $state<"balanced" | "conversation" | "canvas">("balanced");
   view = $state<"canvas" | "accountability" | "compliance" | "routing" | "threetched">(
     "canvas",
@@ -86,8 +84,8 @@ export class Runtime {
     const previous = this.scopeKey;
     if (previous !== chatScopeKey(context, this.adapter.kind === "remote")) {
       this.generation++;
-      removeScratchCatalogObject(previous);
       this.canvases.delete(previous);
+      this.preview = null;
       this.routePending = false;
       this.routeError = null;
       this.routeAttempt = null;
@@ -114,7 +112,7 @@ export class Runtime {
   setCanvas = (spec: Spec, scope = this.scopeKey) => {
     if (!this.disposed) this.canvases.set(scope, spec);
   };
-  /** Generate presentation only; never submit a chat turn or change the selected mode. */
+  /** The initial canvas uses the same authenticated turn as every other generated view. */
   loadInterface = async (retry = false, renderOptions?: RenderOptions) => {
     const context = this.chatContext;
     const scope = this.scopeKey;
@@ -137,35 +135,13 @@ export class Runtime {
         route: this.route,
         history: [],
         renderOptions,
-        message: [
-          "Render yourself first. Then render the menus and the canvas.",
-          "You may be the only element, in a collapsed pane, once the page is loaded.",
-          "Allowed render stack: Svelte 5, SvelteKit, @json-render/core, @json-render/svelte, and Zod. Use only catalog components. A spec is a flat { root, elements } map.",
-          "The host draws nothing else.",
-          "Do not claim that operations have run, invent system state, or infer root access from login.",
-          `Current session context: ${JSON.stringify({
-            mode: context.mode,
-            memory_namespace: context.memory_namespace,
-            read_only: context.read_only,
-          })}`,
-        ].join("\n"),
+        message: catalogPresentationMessage("Design the starting workspace for this session. The shell already provides chat and model controls."),
       });
       if (this.disposed || generation !== this.generation) return;
       if (!response.canvasSpec)
         throw new Error(response.message.content || "The chatbot returned no interface.");
-      const accepted = acceptCanvasSpec(response.canvasSpec);
-      const spec = accepted.spec;
-      const gallery = this.adapter.kind === "remote"
-        ? (this.adapter as { gallery?: Pick<UiGallery, "saveCandidate" | "suggestCandidate"> }).gallery
-        : undefined;
-      const mode = this.chatContext?.mode;
-      if (gallery && mode && accepted.registered.length) {
-        await Promise.all(accepted.registered.map(async (name) => {
-          const component = registeredComponent(name);
-          if (component) await submitHumanReview(gallery, component, mode).catch(() => undefined);
-        }));
-      }
-      // A user-requested result or notebook read that arrived meanwhile takes precedence.
+      const spec = validateCanvasSpec(response.canvasSpec);
+      // A newer user-requested canvas takes precedence.
       if (!this.canvases.has(scope)) this.setCanvas(spec, scope);
     } catch (error) {
       if (!this.disposed && generation === this.generation)
@@ -280,7 +256,6 @@ export class Runtime {
   dispose() {
     this.disposed = true;
     this.generation++;
-    removeScratchCatalogObject(this.scopeKey);
   }
 }
 const key = Symbol("chat-runtime");
