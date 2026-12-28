@@ -1,68 +1,72 @@
-import { isFeedPath } from './registry/feed-path';
+import type { ActionBinding, Spec } from '@json-render/svelte';
+import type { SealedCatalogData } from '../catalog/sealed-catalog';
+import type { Receipt } from '../door/types';
+import { isLocalPath } from './registry/feed-path';
 
-/**
- * Handlers only for actions the sealed json_render catalog declares (json_render.list_actions):
- * today setState, pushState, removeState and validateForm, all local view state. A rendered view
- * cannot call a backend method until the catalog seals an action for it (owner item).
- * No handler may write into the read-only feed branch /plugins (requirement 6b.5).
- */
 export interface SealedAction {
   name: string;
-  params?: string[];
-  mutates_state?: boolean;
+  params_schema?: unknown;
+  description?: string;
 }
 
-type SetState = (updater: (prev: Record<string, unknown>) => Record<string, unknown>) => void;
-type Handler = (params: Record<string, unknown>, setState: SetState, state: Record<string, unknown>) => Promise<void> | void;
+export type InvokePlugin = (plugin: string, method: string, args: Record<string, unknown>) => Promise<Receipt>;
 
-function pathOf(params: Record<string, unknown>): string {
-  const p = params.statePath;
-  if (typeof p !== 'string' || !p.startsWith('/')) throw new Error('statePath must be a JSON Pointer');
-  if (isFeedPath(p)) throw new Error('feed data under /plugins is read-only');
-  return p;
+export function isInvocation(params: Record<string, unknown>): params is {
+  plugin: string; method: string; arguments: Record<string, unknown>; resultStatePath?: string;
+} {
+  return typeof params.plugin === 'string' && !!params.plugin.trim() &&
+    typeof params.method === 'string' && !!params.method.trim() &&
+    // Grant changes and promotion have separate, trusted admission paths.
+    !(params.plugin === 'elevation' && params.method === 'change_grant') &&
+    !(params.plugin === 'json_render' && params.method === 'promote_candidate') &&
+    !!params.arguments && typeof params.arguments === 'object' && !Array.isArray(params.arguments) &&
+    !Object.keys(params.arguments).some(key => key.startsWith('$')) &&
+    (params.resultStatePath === undefined || isLocalPath(params.resultStatePath));
 }
 
-function setAt(obj: Record<string, unknown>, pointer: string, fn: (prev: unknown) => unknown): Record<string, unknown> {
-  const keys = pointer.split('/').slice(1).map((k) => k.replace(/~1/g, '/').replace(/~0/g, '~'));
-  const root: Record<string, unknown> = { ...obj };
-  let cur: Record<string, unknown> = root;
-  keys.forEach((k, i) => {
-    if (i === keys.length - 1) cur[k] = fn(cur[k]);
-    else {
-      const next = cur[k] && typeof cur[k] === 'object' ? { ...(cur[k] as Record<string, unknown>) } : {};
-      cur[k] = next;
-      cur = next;
+/** The Svelte renderer resolves a top-level $item action parameter as a binding
+ * path. A setState value needs the row's data, as nested prop expressions do.
+ * Keep this adapter at render time; never modify a saved or streamed spec. */
+export function normalizeSetState(binding: ActionBinding): ActionBinding {
+  const value = binding.params?.value;
+  if (binding.action !== 'setState' || !value || typeof value !== 'object' || !('$item' in value)) return binding;
+  return { ...binding, params: { ...binding.params, value: { $cond: true, $then: value, $else: null } } };
+}
+
+/** JsonUIProvider dispatches built-ins *before* consulting custom handlers. Admit
+ * each event against both receipts first, including on saved/gallery drawings.
+ * Never give an unsealed built-in, watcher or action chain to the provider. */
+export function admitActions(
+  spec: Spec, { components, actions }: SealedCatalogData, canInvoke: boolean
+): Spec {
+  let elements: Spec['elements'] | undefined;
+  for (const [id, element] of Object.entries(spec.elements)) {
+    if (!element.on && !element.watch) continue;
+    const events = components[element.type]?.events;
+    const on: Record<string, ActionBinding> = {};
+    let normalized = false;
+    for (const [event, binding] of Object.entries(element.on ?? {})) {
+      if (!events?.includes(event) || Array.isArray(binding) || !binding?.params ||
+          binding.onSuccess || binding.onError || binding.confirm) continue;
+      const p = binding.params;
+      if (!actions[binding.action]?.params.safeParse(p).success) continue;
+      switch (binding.action) {
+        case 'setState':
+          if (isLocalPath(p.statePath) && Object.hasOwn(p, 'value')) {
+            on[event] = normalizeSetState(binding);
+            normalized ||= on[event] !== binding;
+          }
+          break;
+        case 'invokePlugin':
+          if (canInvoke && event === 'press' && (element.type === 'Button' || element.type === 'applicationButton') &&
+              isInvocation(p)) on[event] = binding;
+          break;
+      }
     }
-  });
-  return root;
-}
-
-const BUILTIN: Record<string, Handler> = {
-  setState: (p, set) => {
-    const path = pathOf(p);
-    set((s) => setAt(s, path, () => p.value));
-  },
-  pushState: (p, set) => {
-    const path = pathOf(p);
-    set((s) => {
-      let next = setAt(s, path, (prev) => [...(Array.isArray(prev) ? prev : []), p.value]);
-      if (typeof p.clearStatePath === 'string' && p.clearStatePath.startsWith('/') && !isFeedPath(p.clearStatePath)) next = setAt(next, p.clearStatePath, () => '');
-      return next;
-    });
-  },
-  removeState: (p, set) => {
-    const path = pathOf(p);
-    const i = Number(p.index);
-    set((s) => setAt(s, path, (prev) => (Array.isArray(prev) ? prev.filter((_, j) => j !== i) : prev)));
-  },
-  validateForm: (p) => {
-    pathOf(p); // validation itself is run by json-render's ValidationProvider
+    if (normalized || element.watch || Object.keys(on).length !== Object.keys(element.on ?? {}).length) {
+      elements ??= { ...spec.elements };
+      elements[id] = { ...element, watch: undefined, on };
+    }
   }
-};
-
-/** Handlers for exactly the sealed actions that have a known implementation. */
-export function handlersFor(sealed: SealedAction[]): Record<string, Handler> {
-  const out: Record<string, Handler> = {};
-  for (const a of sealed) if (a?.name && BUILTIN[a.name]) out[a.name] = BUILTIN[a.name];
-  return out;
+  return elements ? { ...spec, elements } : spec;
 }

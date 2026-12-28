@@ -5,7 +5,7 @@
 {#if props.variant === 'code'}
   <pre><code>{props.text}</code></pre>
 {:else}
-  <p class="text" class:muted={props.variant === 'muted'} class:lead={props.variant === 'lead'}>{props.text}</p>
+  <p class="text" class:muted={props.variant === 'muted'} class:lead={props.variant === 'lead'} class:caption={props.variant === 'caption'}>{props.text}</p>
 {/if}
 <style>
   .text { margin: 0.4rem 0; line-height: 1.45; }

@@ -1,47 +1,239 @@
 @import './forma-tokens.css';
+@import '../../json-render/catalog/dashboard-components.css';
 
-/* Only the active chat reply opts in. Keep the spec, saved candidates,
-   host controls, navigation, and UI Generator styling independent. */
-.canvas-area.forma-chat {
-  container-type: inline-size;
-  min-width: 0;
-  overflow-x: auto;
-  font-size: var(--forma-text-base);
+/* The shell, comic receipts and compliance workspace own their chrome. Keep
+   shared dashboard and native canvas components on the same local palette. */
+.canvas-area { box-sizing: border-box; min-width: 0; min-height: 60vh; padding: 1rem; }
+.canvas-area.compact { min-height: 0; padding: 0; }
+.canvas-area.catalog-view {
+  color-scheme: light dark;
+  --bg: light-dark(#f5f8ff, #0d1426);
+  --panel: light-dark(#fff, #161f35);
+  --panel-raised: light-dark(#edf2fc, #212d47);
+  --text: light-dark(#142143, #f3f6ff);
+  --muted: light-dark(#465777, #b4c3df);
+  --line: light-dark(#c9d4e9, #384866);
+  --line-strong: light-dark(#7687a5, #8397bd);
+  --blue: light-dark(#174fc3, #99baff);
+  --emerald: light-dark(#00674f, #69e1bc);
+  --amber: light-dark(#855000, #ffce6b);
+  --red: light-dark(#ae2440, #ff9aab);
+  --ink: var(--text);
+  --paper: var(--panel);
+  --pop-red: var(--blue);
+  --pop-blue: light-dark(#102b63, #c0d3ff);
+  --pop-yellow: light-dark(#ffda35, #664e0c);
+  --outline: 1px solid var(--line);
+  --mono: ui-monospace, 'Cascadia Mono', monospace;
+  --background: var(--panel);
+  --space: var(--forma-base, 1rem);
+  --small: var(--forma-xs, .5rem);
+  --medium: var(--forma-sm, .75rem);
+  --radius: .875rem;
+  --title: clamp(1.25rem, 1.05rem + .9cqi, 1.625rem);
+  container: drawing / inline-size;
+  color: var(--text);
+  background: var(--bg);
+  font: 1rem/1.55 system-ui, sans-serif;
+  font-size: var(--forma-text-base, 1rem);
   overflow-wrap: anywhere;
+  accent-color: var(--blue);
+}
+[data-theme='dark'] .canvas-area.catalog-view { color-scheme: dark; }
+[data-theme='light'] .canvas-area.catalog-view { color-scheme: light; }
+.canvas-area.catalog-view:not(.compact) {
+  min-height: 100%;
+  padding: clamp(.875rem, 2.8vw, 2.75rem) max(clamp(.875rem, 2.8vw, 2.75rem), (100% - 86rem) / 2);
 }
 
-.forma-chat :is(.stack, .grid) {
-  --chat-gap: var(--forma-base);
+.catalog-view :where(*, *::before, *::after) { box-sizing: border-box; }
+.catalog-view :is(.catalog-stack, .canvas-row, .stack, .grid, .canvas-split, .panel.card, .db-ref-panel) {
+  --chat-gap: var(--space);
   min-width: 0;
-  /* The registry sets stack gaps inline for every other surface. */
-  gap: var(--chat-gap) !important;
+  gap: var(--chat-gap);
 }
-.forma-chat .stack[data-gap="none"] { --chat-gap: 0; }
-.forma-chat :is(.stack, .grid)[data-gap="sm"] { --chat-gap: var(--forma-xs); }
-.forma-chat :is(.stack, .grid)[data-gap="lg"] { --chat-gap: var(--forma-lg); }
-.forma-chat :is(.stack, .grid)[data-gap="xl"] { --chat-gap: var(--forma-xl); }
-.forma-chat :is(.stack, .grid) > * { min-width: 0; margin-block: 0; }
+.catalog-view :is(.catalog-stack, .panel.card, .db-ref-panel) {
+  display: flex;
+  flex-direction: column;
+}
+.catalog-view :is(.stack, .grid)[data-gap='none'] { --chat-gap: 0; }
+.catalog-view :is(.stack, .grid)[data-gap='sm'] { --chat-gap: var(--small); }
+.catalog-view :is(.stack, .grid)[data-gap='lg'] { --chat-gap: var(--forma-lg, 1.5rem); }
+.catalog-view :is(.stack, .grid)[data-gap='xl'] { --chat-gap: var(--forma-xl, 2rem); }
+.catalog-view :is(.canvas-row, .grp, .pg, .nav, .tabs .list) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--small);
+}
+.catalog-view :is(.catalog-stack, .canvas-row, .stack, .grid, .canvas-split, .panel.card, .db-ref-panel) > * {
+  min-width: 0;
+  margin-block: 0;
+}
+.catalog-view .panel.card { gap: var(--medium); }
+.catalog-view :is(.panel, .canvas-stat-card, .canvas-banner, .canvas-notes, .db-ref, .canvas-stream, .canvas-schema-renderer, .canvas-catalog-index) {
+  min-width: 0;
+  padding: var(--space);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: 0 2px 6px rgb(6 25 68 / 6%);
+}
+.catalog-view .panel.card .panel.card { box-shadow: none; background: var(--bg); }
+.catalog-view .panel.card.centered { width: 100%; }
+.catalog-view .panel.img { padding: 0; height: auto; }
 
-.forma-chat .panel.card { padding: var(--forma-base); }
-.forma-chat .card > h3 { font-size: var(--forma-text-xl); }
-.forma-chat .text { line-height: 1.6; max-width: 70ch; }
-.forma-chat .text.lead { font-size: var(--forma-text-lg); }
-.forma-chat .text.muted { opacity: 1; color: var(--pop-blue); }
-.forma-chat .heading.display {
-  color: var(--pop-blue);
-  text-shadow: 2px 2px 0 var(--pop-yellow);
+/* Type scale and tone stay independent of model-supplied CSS or class names. */
+.catalog-view :is(.display, .field .label, .row .label) {
+  font-family: inherit;
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: 650;
+}
+.catalog-view :is(.heading.display, .page-header h1, .panel h3, .canvas-notes h3, .db-ref-panel h2) {
+  color: var(--text);
+  margin: 0;
+  letter-spacing: -.025em;
+  text-shadow: none;
   -webkit-text-stroke: 0;
+  font-size: var(--title);
   line-height: 1.2;
+  font-weight: 750;
+  text-wrap: balance;
 }
-.forma-chat h1.heading { font-size: var(--forma-text-4xl); }
-.forma-chat h2.heading { font-size: var(--forma-text-3xl); }
-.forma-chat h3.heading { font-size: var(--forma-text-2xl); }
-.forma-chat h4.heading { font-size: var(--forma-text-xl); }
-.forma-chat .tbl :is(th, td) { padding: var(--forma-xs) var(--forma-sm); }
-.forma-chat .tbl caption { text-align: start; font-size: var(--forma-text-lg); }
+.catalog-view :is(.page-header h1, h1.heading.display) { font-size: clamp(1.8rem, 1.5rem + 2.3cqi, 3rem); }
+.catalog-view h2.heading.display { font-size: clamp(1.5rem, 1.35rem + 1.3cqi, 2.25rem); }
+.catalog-view h4.heading.display { font-size: 1.125rem; }
+.catalog-view .page-header { border-inline-start: .36rem solid var(--blue); padding-inline-start: var(--space); }
+.catalog-view :is(.page-header p, .card .narration, .text.muted, .canvas-notes p, .canvas-banner p) {
+  color: var(--muted);
+  opacity: 1;
+  margin: .35rem 0 0;
+  max-width: 72ch;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+.catalog-view .text { max-width: 72ch; line-height: 1.6; white-space: pre-wrap; }
+.catalog-view .text.lead { font-size: var(--forma-text-lg, 1.125rem); }
+.catalog-view :is(.text.caption, small, .field .label, .canvas-kv) { font-size: .9rem; }
+.catalog-view .text.caption { color: var(--muted); }
+.catalog-view :is(.canvas-stat-card, .db-ref-metric) strong {
+  font-size: clamp(1.45rem, 1.25rem + 1.3cqi, 2.125rem);
+  line-height: 1.18;
+  letter-spacing: -.025em;
+  font-variant-numeric: tabular-nums;
+  color: var(--tone, var(--text));
+}
+.catalog-view [data-tone='default'] { --tone: initial; }
+.catalog-view :is([data-tone='ok'], [data-tone='success']) { --tone: var(--emerald); }
+.catalog-view :is([data-tone='warn'], [data-tone='warning']) { --tone: var(--amber); }
+.catalog-view :is([data-tone='danger'], [data-variant='destructive']) { --tone: var(--red); }
+.catalog-view :is([data-tone='info'], [data-variant='secondary']) { --tone: var(--blue); }
+.catalog-view :is(.panel.card, .canvas-banner, .canvas-stat-card)[data-tone]:not([data-tone='default']) {
+  border-inline-start: .25rem solid var(--tone);
+}
+.catalog-view .badge.display {
+  align-self: flex-start;
+  max-width: 100%;
+  width: fit-content;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
+  background: color-mix(in srgb, currentColor 9%, var(--panel));
+  color: var(--tone, var(--pop-blue));
+  padding: .18rem .65rem;
+  transform: none;
+  font-size: .82rem;
+}
+.catalog-view .badge[data-variant='outline'] { background: transparent; }
+.catalog-view .canvas-kv { grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: .25rem; }
+.catalog-view .canvas-kv code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.catalog-view .canvas-kv[data-kind='number'] code { font-variant-numeric: tabular-nums; }
+.catalog-view .canvas-notes dl > div { padding: var(--medium) 0; }
+.catalog-view .canvas-notes dt { color: var(--text); font-weight: 650; }
+.catalog-view .canvas-catalog-index ul { max-height: 25rem; overflow: auto; }
+.catalog-view .canvas-catalog-index li { padding-block: .4rem; border-bottom: var(--outline); }
+.catalog-view :is(pre, .table-scroll) { max-width: 100%; overflow: auto; }
+.catalog-view pre {
+  max-height: 25rem;
+  font: .9rem/1.55 var(--mono);
+  background: var(--panel-raised);
+  border-radius: .625rem;
+  padding: var(--medium);
+  tab-size: 2;
+}
+.catalog-view .panel.tbl { box-shadow: none; padding: 0; border-radius: 0; }
+.catalog-view .tbl :is(th, td) { padding: .65rem var(--medium); border: var(--outline); vertical-align: top; }
+.catalog-view .tbl th { background: var(--panel-raised); color: var(--text); }
+.catalog-view .tbl caption { text-align: start; font-size: 1.125rem; margin-bottom: var(--small); }
 
-@container (max-width: 36rem) {
-  .forma-chat .panel.card { padding: var(--forma-sm); }
-  .forma-chat .grid { grid-template-columns: minmax(0, 1fr) !important; }
-  .forma-chat .stack { flex-wrap: wrap; }
+.catalog-view :is(button, input, select, textarea) {
+  max-width: 100%;
+  min-width: 0;
+  color: inherit;
+  font: inherit;
+}
+.catalog-view :is(.field, .db-ref-form__field) { display: grid; min-width: 0; gap: .375rem; }
+.catalog-view .field :is(input:not([type='range'], [type='radio']), select, textarea), .catalog-view fieldset.field {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: .625rem .75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: .625rem;
+  background: var(--panel);
+  color: var(--text);
+}
+.catalog-view textarea { resize: vertical; }
+.catalog-view :is(.row, fieldset.field label) { display: flex; align-items: center; min-height: 2.75rem; gap: var(--small); }
+.catalog-view :is(.row, .field) input:is([type='radio'], [type='checkbox']) { flex-shrink: 0; accent-color: var(--blue); }
+.catalog-view button:not(.tip) {
+  min-height: 2.75rem;
+  margin: 0;
+  padding: .55rem .95rem;
+  color: var(--text);
+  border-radius: .625rem;
+  border: 1px solid var(--line-strong);
+  background: var(--panel);
+  font-weight: 650;
+  line-height: 1.3;
+  box-shadow: none;
+  cursor: pointer;
+  transition: background-color .14s, border-color .14s;
+}
+.catalog-view :is(button.btn, button[aria-pressed='true'], button[aria-selected='true']) {
+  background: var(--blue);
+  color: var(--panel);
+  border-color: transparent;
+}
+.catalog-view button.btn[data-variant='secondary'] { background: var(--pop-blue); }
+.catalog-view button.btn[data-variant='danger'] { background: var(--red); }
+.catalog-view :is(button, input, select, textarea):disabled { opacity: .63; cursor: not-allowed; }
+.catalog-view :is(input, textarea)::placeholder { color: var(--muted); opacity: 1; }
+.catalog-view :is(input, textarea):user-invalid { border-color: var(--red); }
+.catalog-view .tabs .list { margin-bottom: var(--small); }
+.catalog-view .link { text-underline-offset: .2em; text-decoration-thickness: .1em; }
+.catalog-view :focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+.catalog-view .tip .bubble { white-space: normal; width: min(16rem, 80cqi); }
+.catalog-view .spinner { border-radius: 999px; background: var(--panel-raised); }
+.catalog-view button.tg[data-variant='outline']:not([aria-pressed='true']) { background: transparent; border-color: var(--blue); }
+.catalog-view .skel { background: var(--panel-raised); border: 0; max-width: 100%; }
+.catalog-view .canvas-notice { padding: var(--medium); background: var(--panel-raised); border-radius: .625rem; }
+.catalog-view [role='alert'] { color: var(--red); }
+@media (hover: hover) {
+  .catalog-view button:not(:disabled):hover { border-color: var(--blue); background: var(--panel-raised); color: var(--text); }
+  .catalog-view :is(a, summary):hover { color: var(--blue); }
+  .catalog-view .tbl tbody tr:hover { background: var(--panel-raised); }
+}
+@container drawing (max-width: 60rem) {
+  .catalog-view .grid[data-columns]:not([data-columns='1']) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container drawing (max-width: 40rem) {
+  .catalog-view :is(.canvas-split, .grid, .grid[data-columns]:not([data-columns='1']), .db-ref-kv dl > div) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .catalog-view :is(.panel, .canvas-stat-card, .canvas-banner, .canvas-notes, .db-ref, .canvas-stream, .canvas-schema-renderer, .canvas-catalog-index) { padding: var(--medium); }
+  .catalog-view .db-ref-bars li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .25rem; }
+  .catalog-view .db-ref-bars meter { grid-column: 1 / -1; grid-row: 2; }
+  .catalog-view .db-ref-bars li span:first-child { min-width: 0; }
+  .catalog-view .grp > button { flex: 1 1 auto; }
+  .catalog-view :is(.field input, .field select, .field textarea) { font-size: 1rem; }
 }

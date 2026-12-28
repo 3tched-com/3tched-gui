@@ -1,8 +1,8 @@
 <script lang="ts">
   import type { BaseComponentProps } from '@json-render/svelte';
-  let { props, children }: BaseComponentProps<{ title?: string | null; description?: string | null; maxWidth?: string | null; centered?: boolean | null }> = $props();
+  let { props, children }: BaseComponentProps<{ title?: string | null; description?: string | null; maxWidth?: string | null; centered?: boolean | null; tone?: string | null }> = $props();
 </script>
-<section class="panel card" class:centered={props.centered} data-width={props.maxWidth ?? 'full'}>
+<section class="panel card" class:centered={props.centered} data-width={props.maxWidth ?? 'full'} data-tone={props.tone ?? 'default'}>
   {#if props.title}<h3 class="display">{props.title}</h3>{/if}
   {#if props.description}<p class="narration">{props.description}</p>{/if}
   {@render children?.()}

@@ -1,9 +1,15 @@
 <script lang="ts">
   import type { BaseComponentProps } from '@json-render/svelte';
-  let { props }: BaseComponentProps<{ value: number; max?: number | null; label?: string | null }> = $props();
-  const pct = $derived(Math.max(0, Math.min(100, ((props.value ?? 0) / (props.max || 100)) * 100)));
+  let { props }: BaseComponentProps<{ value: number; max?: number | null; label: string }> = $props();
+  const max = $derived(props.max ?? 100);
+  const value = $derived(Math.min(max, Math.max(0, props.value)));
 </script>
-<div class="progress" role="progressbar" aria-valuenow={props.value} aria-valuemax={props.max ?? 100} aria-label={props.label ?? 'Progress'}>
-  <div class="fill ben-day" style:width={`${pct}%`}></div>
-</div>
-<style>.progress { border: var(--outline); height: 1.4rem; background: var(--paper); } .fill { height: 100%; }</style>
+
+<label class="progress">
+  <span>{props.label}</span><strong>{value} / {max}</strong>
+  <progress {value} {max}>{value} / {max}</progress>
+</label>
+<style>
+  .progress { display: grid; grid-template-columns: 1fr auto; gap: .35rem; }
+  progress { grid-column: 1 / -1; width: 100%; accent-color: var(--pop-red); }
+</style>
