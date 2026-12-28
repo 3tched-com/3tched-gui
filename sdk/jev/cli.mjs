@@ -64,6 +64,9 @@ const COMMANDS = {
       fail("questions must be an object");
     }
     if (Object.keys(request.questions).length === 0) fail("questions must not be empty");
+    const assets = request.assets ?? undefined;
+    if (assets !== undefined && (typeof assets !== "object" || Array.isArray(assets))) fail("assets must be an object");
+    const imageCount = assets ? Object.keys(assets).length : 0;
     const key = apiKey();
     let response;
     try {
@@ -73,8 +76,9 @@ const COMMANDS = {
           authorization: `Bearer ${key}`,
           "content-type": "application/json",
           accept: "application/json",
+          ...(imageCount && { "TypeSafe-Danger-Zone-Images": "true" }),
         },
-        body: JSON.stringify({ model: MODEL, state: request.state, questions: request.questions }),
+        body: JSON.stringify({ model: MODEL, state: request.state, questions: request.questions, assets }),
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
     } catch (error) {
@@ -90,7 +94,7 @@ const COMMANDS = {
     if (!body || typeof body.model !== "string" || !body.model || !body.answers || typeof body.answers !== "object") {
       fail("typesafe response is missing model or answers");
     }
-    return { model: body.model, answers: body.answers };
+    return { model: body.model, answers: body.answers, ...(imageCount && { assets_sent: imageCount }) };
   },
 };
 
