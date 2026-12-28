@@ -1,0 +1,122 @@
+{
+  "root": "root",
+  "state": {
+    "lesson": "",
+    "stage": "Handoff"
+  },
+  "elements": {
+    "root": {
+      "type": "container",
+      "props": {},
+      "children": [
+        "head",
+        "sequence",
+        "debrief"
+      ]
+    },
+    "head": {
+      "type": "pageHeader",
+      "props": {
+        "title": "A missed handoff",
+        "subtitle": "Training scenario · Trace how two teams lost track of a parcel."
+      }
+    },
+    "sequence": {
+      "type": "dashboardEventLog",
+      "props": {
+        "title": "Practice timeline",
+        "entries": [
+          {
+            "time": "Intake",
+            "title": "Parcel labeled",
+            "detail": "The receiving desk recorded a shelf number."
+          },
+          {
+            "time": "Handoff",
+            "title": "Shelf changed",
+            "detail": "The runner received the original location.",
+            "tone": "warning"
+          },
+          {
+            "time": "Collection",
+            "title": "Search restarted",
+            "detail": "A second trip was needed."
+          }
+        ]
+      }
+    },
+    "debrief": {
+      "type": "Card",
+      "props": {
+        "title": "Find a smaller intervention"
+      },
+      "children": [
+        "stage",
+        "lesson",
+        "replay"
+      ]
+    },
+    "stage": {
+      "type": "applicationSelect",
+      "props": {
+        "label": "Point to change",
+        "name": "stage",
+        "options": [
+          {
+            "id": "Intake",
+            "name": "Intake"
+          },
+          {
+            "id": "Handoff",
+            "name": "Handoff"
+          },
+          {
+            "id": "Collection",
+            "name": "Collection"
+          }
+        ],
+        "valueField": "id",
+        "labelField": "name",
+        "value": {
+          "$bindState": "/stage"
+        }
+      }
+    },
+    "lesson": {
+      "type": "applicationInput",
+      "props": {
+        "label": "What should happen differently?",
+        "name": "lesson",
+        "value": {
+          "$bindState": "/lesson"
+        }
+      }
+    },
+    "replay": {
+      "type": "dashboardDisclosure",
+      "props": {
+        "title": "Rehearse the alternative"
+      },
+      "children": [
+        "phase",
+        "next"
+      ]
+    },
+    "phase": {
+      "type": "Badge",
+      "props": {
+        "text": {
+          "$state": "/stage"
+        }
+      }
+    },
+    "next": {
+      "type": "Text",
+      "props": {
+        "text": {
+          "$state": "/lesson"
+        }
+      }
+    }
+  }
+}

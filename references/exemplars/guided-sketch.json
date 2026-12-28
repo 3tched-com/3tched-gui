@@ -1,0 +1,138 @@
+{
+  "root": "root",
+  "state": {
+    "shown": false,
+    "medium": "Pencil"
+  },
+  "elements": {
+    "root": {
+      "type": "container",
+      "props": {},
+      "children": [
+        "intro",
+        "instruction",
+        "coaching"
+      ]
+    },
+    "intro": {
+      "type": "row",
+      "props": {},
+      "children": [
+        "course",
+        "tag"
+      ]
+    },
+    "course": {
+      "type": "Heading",
+      "props": {
+        "text": "Draw the space between leaves",
+        "level": "h1"
+      }
+    },
+    "tag": {
+      "type": "Badge",
+      "props": {
+        "text": "Observation exercise"
+      }
+    },
+    "instruction": {
+      "type": "container",
+      "props": {},
+      "children": [
+        "prompt",
+        "materials",
+        "reveal"
+      ]
+    },
+    "prompt": {
+      "type": "Text",
+      "props": {
+        "text": "Outline the gaps first. Let their edges describe the leaves without drawing a stem."
+      }
+    },
+    "materials": {
+      "type": "applicationSelect",
+      "props": {
+        "label": "Drawing tool",
+        "name": "medium",
+        "options": [
+          {
+            "id": "Pencil",
+            "name": "Pencil"
+          },
+          {
+            "id": "Ink",
+            "name": "Ink"
+          },
+          {
+            "id": "Charcoal",
+            "name": "Charcoal"
+          }
+        ],
+        "valueField": "id",
+        "labelField": "name",
+        "value": {
+          "$bindState": "/medium"
+        }
+      }
+    },
+    "reveal": {
+      "type": "applicationButton",
+      "props": {
+        "label": "Show a self-check"
+      },
+      "on": {
+        "press": {
+          "action": "setState",
+          "params": {
+            "statePath": "/shown",
+            "value": true
+          }
+        }
+      }
+    },
+    "coaching": {
+      "type": "applicationOverlay",
+      "props": {
+        "title": "Step back from the page"
+      },
+      "children": [
+        "tool",
+        "check",
+        "dismiss"
+      ],
+      "visible": {
+        "$state": "/shown"
+      }
+    },
+    "tool": {
+      "type": "Badge",
+      "props": {
+        "text": {
+          "$state": "/medium"
+        }
+      }
+    },
+    "check": {
+      "type": "Text",
+      "props": {
+        "text": "Do the gaps have different sizes and angles? Make one narrow space easier to see."
+      }
+    },
+    "dismiss": {
+      "type": "applicationButton",
+      "props": {
+        "label": "Return to drawing"
+      },
+      "on": {
+        "press": {
+          "action": "setState",
+          "params": {
+            "statePath": "/shown",
+            "value": false
+          }
+        }
+      }
+    }
+  }
+}

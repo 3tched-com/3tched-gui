@@ -1,0 +1,187 @@
+{
+  "root": "root",
+  "state": {
+    "selected": "Spare cable",
+    "observed": "",
+    "checked": false
+  },
+  "elements": {
+    "root": {
+      "type": "container",
+      "props": {},
+      "children": [
+        "head",
+        "items",
+        "entry",
+        "result"
+      ]
+    },
+    "head": {
+      "type": "pageHeader",
+      "props": {
+        "title": "Packing audit",
+        "subtitle": "Tabletop exercise · Compare the manifest with a physical count."
+      }
+    },
+    "items": {
+      "type": "dashboardTable",
+      "props": {
+        "caption": "Practice manifest",
+        "columns": [
+          {
+            "id": "item",
+            "label": "Kit item"
+          },
+          {
+            "id": "qty",
+            "label": "Expected"
+          },
+          {
+            "id": "unit",
+            "label": "Unit"
+          }
+        ],
+        "rows": [
+          {
+            "id": "cable",
+            "cells": [
+              "Spare cable",
+              "2",
+              "coils"
+            ]
+          },
+          {
+            "id": "tape",
+            "cells": [
+              "Marking tape",
+              "1",
+              "roll"
+            ]
+          },
+          {
+            "id": "clip",
+            "cells": [
+              "Clamp",
+              "4",
+              "pieces"
+            ]
+          }
+        ]
+      }
+    },
+    "entry": {
+      "type": "Card",
+      "props": {
+        "title": "Count one item"
+      },
+      "children": [
+        "fields",
+        "review"
+      ]
+    },
+    "fields": {
+      "type": "Grid",
+      "props": {
+        "columns": 2
+      },
+      "children": [
+        "choice",
+        "count"
+      ]
+    },
+    "choice": {
+      "type": "applicationSelect",
+      "props": {
+        "label": "Item",
+        "name": "selected",
+        "options": [
+          {
+            "id": "Spare cable",
+            "name": "Spare cable"
+          },
+          {
+            "id": "Marking tape",
+            "name": "Marking tape"
+          },
+          {
+            "id": "Clamp",
+            "name": "Clamp"
+          }
+        ],
+        "valueField": "id",
+        "labelField": "name",
+        "value": {
+          "$bindState": "/selected"
+        }
+      }
+    },
+    "count": {
+      "type": "applicationInput",
+      "props": {
+        "label": "Observed quantity and unit",
+        "name": "observed",
+        "value": {
+          "$bindState": "/observed"
+        }
+      }
+    },
+    "review": {
+      "type": "applicationButton",
+      "props": {
+        "label": "Preview count"
+      },
+      "on": {
+        "press": {
+          "action": "setState",
+          "params": {
+            "statePath": "/checked",
+            "value": true
+          }
+        }
+      }
+    },
+    "result": {
+      "type": "row",
+      "props": {},
+      "children": [
+        "item",
+        "seen",
+        "edit"
+      ],
+      "visible": {
+        "$state": "/checked"
+      }
+    },
+    "item": {
+      "type": "Badge",
+      "props": {
+        "text": {
+          "$state": "/selected"
+        }
+      }
+    },
+    "seen": {
+      "type": "Text",
+      "props": {
+        "text": {
+          "$state": "/observed"
+        }
+      }
+    },
+    "edit": {
+      "type": "applicationButton",
+      "props": {
+        "label": "Hide preview"
+      },
+      "on": {
+        "press": {
+          "action": "setState",
+          "params": {
+            "statePath": "/checked",
+            "value": false
+          }
+        }
+      }
+    }
+  }
+}

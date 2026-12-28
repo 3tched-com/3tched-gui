@@ -1,0 +1,170 @@
+{
+  "root": "root",
+  "state": {
+    "priority": "Keep the original",
+    "notes": false
+  },
+  "elements": {
+    "root": {
+      "type": "container",
+      "props": {},
+      "children": [
+        "head",
+        "priority",
+        "options",
+        "summary"
+      ]
+    },
+    "head": {
+      "type": "pageHeader",
+      "props": {
+        "title": "A worn chair seat",
+        "subtitle": "Decision exercise · Compare the smallest repairs before replacing the chair."
+      }
+    },
+    "priority": {
+      "type": "applicationSelect",
+      "props": {
+        "label": "What matters most?",
+        "name": "priority",
+        "options": [
+          {
+            "id": "Keep the original",
+            "name": "Keep the original"
+          },
+          {
+            "id": "Finish quickly",
+            "name": "Finish quickly"
+          },
+          {
+            "id": "Learn a technique",
+            "name": "Learn a technique"
+          }
+        ],
+        "valueField": "id",
+        "labelField": "name",
+        "value": {
+          "$bindState": "/priority"
+        }
+      }
+    },
+    "options": {
+      "type": "Grid",
+      "props": {
+        "columns": 2
+      },
+      "children": [
+        "patch",
+        "renew"
+      ]
+    },
+    "patch": {
+      "type": "Card",
+      "props": {
+        "title": "Weave a patch"
+      },
+      "children": [
+        "small",
+        "patchRisk"
+      ]
+    },
+    "small": {
+      "type": "Badge",
+      "props": {
+        "text": "Local wear"
+      }
+    },
+    "patchRisk": {
+      "type": "Text",
+      "props": {
+        "text": "Preserves sound strands. Check whether the edge can hold a new knot."
+      }
+    },
+    "renew": {
+      "type": "Card",
+      "props": {
+        "title": "Replace the weave"
+      },
+      "children": [
+        "large",
+        "renewRisk"
+      ]
+    },
+    "large": {
+      "type": "Badge",
+      "props": {
+        "text": "Widespread wear"
+      }
+    },
+    "renewRisk": {
+      "type": "Text",
+      "props": {
+        "text": "Restores even tension. Allow time to learn the original pattern."
+      }
+    },
+    "summary": {
+      "type": "container",
+      "props": {},
+      "children": [
+        "review",
+        "notes"
+      ]
+    },
+    "review": {
+      "type": "applicationButton",
+      "props": {
+        "label": "Review the trade-off"
+      },
+      "on": {
+        "press": {
+          "action": "setState",
+          "params": {
+            "statePath": "/notes",
+            "value": true
+          }
+        }
+      }
+    },
+    "notes": {
+      "type": "row",
+      "props": {},
+      "children": [
+        "label",
+        "priorityEcho",
+        "close"
+      ],
+      "visible": {
+        "$state": "/notes"
+      }
+    },
+    "label": {
+      "type": "Text",
+      "props": {
+        "text": "Decide against this priority:"
+      }
+    },
+    "priorityEcho": {
+      "type": "Badge",
+      "props": {
+        "text": {
+          "$state": "/priority"
+        }
+      }
+    },
+    "close": {
+      "type": "applicationButton",
+      "props": {
+        "label": "Hide review"
+      },
+      "on": {
+        "press": {
+          "action": "setState",
+          "params": {
+            "statePath": "/notes",
+            "value": false
+          }
+        }
+      }
+    }
+  }
+}

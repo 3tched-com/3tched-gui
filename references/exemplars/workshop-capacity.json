@@ -1,0 +1,126 @@
+{
+  "root": "root",
+  "state": {
+    "share": 60,
+    "focus": "Build the prototype"
+  },
+  "elements": {
+    "root": {
+      "type": "container",
+      "props": {},
+      "children": [
+        "title",
+        "strip",
+        "allocation",
+        "focus"
+      ]
+    },
+    "title": {
+      "type": "pageHeader",
+      "props": {
+        "title": "A one-hour workshop",
+        "subtitle": "Planning exercise · Compare two pacing choices."
+      }
+    },
+    "strip": {
+      "type": "Grid",
+      "props": {
+        "columns": 2
+      },
+      "children": [
+        "total",
+        "build"
+      ]
+    },
+    "total": {
+      "type": "stat",
+      "props": {
+        "label": "Time box",
+        "value": "60 min"
+      }
+    },
+    "build": {
+      "type": "stat",
+      "props": {
+        "label": "Making time (%)",
+        "value": {
+          "$state": "/share"
+        }
+      }
+    },
+    "allocation": {
+      "type": "Card",
+      "props": {
+        "title": "Protect the hands-on block"
+      },
+      "children": [
+        "meter",
+        "choices",
+        "hint"
+      ]
+    },
+    "meter": {
+      "type": "dashboardProgress",
+      "props": {
+        "label": "Share of the workshop for making",
+        "value": {
+          "$state": "/share"
+        }
+      }
+    },
+    "choices": {
+      "type": "row",
+      "props": {},
+      "children": [
+        "standard",
+        "extended"
+      ]
+    },
+    "standard": {
+      "type": "applicationButton",
+      "props": {
+        "label": "Use 60%"
+      },
+      "on": {
+        "press": {
+          "action": "setState",
+          "params": {
+            "statePath": "/share",
+            "value": 60
+          }
+        }
+      }
+    },
+    "extended": {
+      "type": "applicationButton",
+      "props": {
+        "label": "Use 75%"
+      },
+      "on": {
+        "press": {
+          "action": "setState",
+          "params": {
+            "statePath": "/share",
+            "value": 75
+          }
+        }
+      }
+    },
+    "hint": {
+      "type": "Text",
+      "props": {
+        "text": "Use the balance for introductions, feedback and cleanup."
+      }
+    },
+    "focus": {
+      "type": "applicationInput",
+      "props": {
+        "label": "Finish line for the session",
+        "name": "focus",
+        "value": {
+          "$bindState": "/focus"
+        }
+      }
+    }
+  }
+}

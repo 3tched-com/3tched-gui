@@ -1,0 +1,117 @@
+{
+  "root": "root",
+  "state": {
+    "idea": "Listening can change how a place feels.",
+    "sources": [
+      {
+        "id": "field",
+        "title": "Field journal · a station at dawn"
+      },
+      {
+        "id": "essay",
+        "title": "Essay · the spaces between trains"
+      }
+    ]
+  },
+  "elements": {
+    "root": {
+      "type": "container",
+      "props": {},
+      "children": [
+        "notebook",
+        "split",
+        "draft"
+      ]
+    },
+    "notebook": {
+      "type": "notebookHeader",
+      "props": {
+        "title": "Writing exercise · Sound and place",
+        "sourceCount": 2
+      }
+    },
+    "split": {
+      "type": "Grid",
+      "props": {
+        "columns": 2
+      },
+      "children": [
+        "evidence",
+        "question"
+      ]
+    },
+    "evidence": {
+      "type": "Card",
+      "props": {
+        "title": "Imagined sources"
+      },
+      "children": [
+        "list"
+      ]
+    },
+    "list": {
+      "type": "notebookSourceList",
+      "props": {
+        "sources": {
+          "$state": "/sources"
+        }
+      }
+    },
+    "question": {
+      "type": "container",
+      "props": {},
+      "children": [
+        "ask",
+        "prompt",
+        "claim"
+      ]
+    },
+    "ask": {
+      "type": "Heading",
+      "props": {
+        "text": "What changes when the platform falls quiet?",
+        "level": "h2"
+      }
+    },
+    "prompt": {
+      "type": "Text",
+      "props": {
+        "text": "Separate the observation from your interpretation."
+      }
+    },
+    "claim": {
+      "type": "applicationInput",
+      "props": {
+        "label": "Working interpretation",
+        "name": "idea",
+        "value": {
+          "$bindState": "/idea"
+        }
+      }
+    },
+    "draft": {
+      "type": "dashboardDisclosure",
+      "props": {
+        "title": "Check the argument"
+      },
+      "children": [
+        "echo",
+        "counter"
+      ]
+    },
+    "echo": {
+      "type": "Text",
+      "props": {
+        "text": {
+          "$state": "/idea"
+        }
+      }
+    },
+    "counter": {
+      "type": "Text",
+      "props": {
+        "text": "Name one sound that would make you reconsider this reading."
+      }
+    }
+  }
+}

@@ -1,0 +1,116 @@
+{
+  "root": "root",
+  "state": {
+    "expanded": false,
+    "record": ""
+  },
+  "elements": {
+    "root": {
+      "type": "container",
+      "props": {},
+      "children": [
+        "head",
+        "alert",
+        "checks",
+        "log"
+      ]
+    },
+    "head": {
+      "type": "pageHeader",
+      "props": {
+        "title": "A silent microphone",
+        "subtitle": "Rehearsal drill · Trace the signal from source to output."
+      }
+    },
+    "alert": {
+      "type": "dashboardStatus",
+      "props": {
+        "label": "Practice condition",
+        "detail": "No sound at the speakers",
+        "tone": "warning"
+      }
+    },
+    "checks": {
+      "type": "Card",
+      "props": {
+        "title": "Locate the break"
+      },
+      "children": [
+        "first",
+        "expand",
+        "more"
+      ]
+    },
+    "first": {
+      "type": "Text",
+      "props": {
+        "text": "Speak into the microphone and watch the input meter."
+      }
+    },
+    "expand": {
+      "type": "applicationButton",
+      "props": {
+        "label": "The meter moves"
+      },
+      "on": {
+        "press": {
+          "action": "setState",
+          "params": {
+            "statePath": "/expanded",
+            "value": true
+          }
+        }
+      }
+    },
+    "more": {
+      "type": "container",
+      "props": {},
+      "children": [
+        "next",
+        "route",
+        "back"
+      ],
+      "visible": {
+        "$state": "/expanded"
+      }
+    },
+    "next": {
+      "type": "Heading",
+      "props": {
+        "text": "Follow the output",
+        "level": "h3"
+      }
+    },
+    "route": {
+      "type": "Text",
+      "props": {
+        "text": "Keep the input gain steady. Check the channel mute and bus assignment."
+      }
+    },
+    "back": {
+      "type": "applicationButton",
+      "props": {
+        "label": "Return to the input check"
+      },
+      "on": {
+        "press": {
+          "action": "setState",
+          "params": {
+            "statePath": "/expanded",
+            "value": false
+          }
+        }
+      }
+    },
+    "log": {
+      "type": "applicationInput",
+      "props": {
+        "label": "First place the signal disappears",
+        "name": "record",
+        "value": {
+          "$bindState": "/record"
+        }
+      }
+    }
+  }
+}

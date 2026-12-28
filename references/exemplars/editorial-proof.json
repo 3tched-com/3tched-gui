@@ -1,0 +1,128 @@
+{
+  "root": "root",
+  "state": {
+    "headline": "The library stays open after dusk",
+    "audience": "Neighbors"
+  },
+  "elements": {
+    "root": {
+      "type": "container",
+      "props": {},
+      "children": [
+        "head",
+        "workbench",
+        "checklist"
+      ]
+    },
+    "head": {
+      "type": "pageHeader",
+      "props": {
+        "title": "Edit the lead",
+        "subtitle": "Writing exercise · Put the change before the backstory."
+      }
+    },
+    "workbench": {
+      "type": "Grid",
+      "props": {
+        "columns": 2
+      },
+      "children": [
+        "editor",
+        "proof"
+      ]
+    },
+    "editor": {
+      "type": "Card",
+      "props": {
+        "title": "Draft"
+      },
+      "children": [
+        "headline",
+        "audience"
+      ]
+    },
+    "headline": {
+      "type": "applicationInput",
+      "props": {
+        "label": "Headline",
+        "name": "headline",
+        "value": {
+          "$bindState": "/headline"
+        }
+      }
+    },
+    "audience": {
+      "type": "applicationSelect",
+      "props": {
+        "label": "Readers",
+        "name": "audience",
+        "options": [
+          {
+            "id": "Neighbors",
+            "name": "Neighbors"
+          },
+          {
+            "id": "Volunteers",
+            "name": "Volunteers"
+          },
+          {
+            "id": "Staff",
+            "name": "Staff"
+          }
+        ],
+        "valueField": "id",
+        "labelField": "name",
+        "value": {
+          "$bindState": "/audience"
+        }
+      }
+    },
+    "proof": {
+      "type": "container",
+      "props": {},
+      "children": [
+        "kicker",
+        "title",
+        "copy"
+      ]
+    },
+    "kicker": {
+      "type": "Badge",
+      "props": {
+        "text": {
+          "$state": "/audience"
+        }
+      }
+    },
+    "title": {
+      "type": "Heading",
+      "props": {
+        "text": {
+          "$state": "/headline"
+        },
+        "level": "h2"
+      }
+    },
+    "copy": {
+      "type": "Text",
+      "props": {
+        "text": "Readers can now borrow books on their walk home."
+      }
+    },
+    "checklist": {
+      "type": "dashboardDisclosure",
+      "props": {
+        "title": "Read it aloud"
+      },
+      "children": [
+        "check"
+      ]
+    },
+    "check": {
+      "type": "Text",
+      "props": {
+        "text": "Does the first sentence explain why the headline matters to these readers?"
+      }
+    }
+  }
+}
