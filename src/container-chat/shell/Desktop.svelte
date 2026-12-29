@@ -132,6 +132,8 @@
   const provisioning = $derived(session?.provisioning);
   const desktopDeclared = $derived(session?.desktopSurface);
   const desktopState = $derived(session?.desktop);
+  const desktopLink = $derived(session?.desktopLink);
+  const desktopUnavailable = $derived(session?.desktopUnavailable);
   const sealsSurface = $derived(session?.sealsSurface);
   const livelogSurface = $derived(session?.livelogSurface);
   const routingSurface = $derived(session?.routingSurface);
@@ -217,6 +219,11 @@
       else toolsOpen = pickerOpen = false;
     });
   }
+  // A desktop that failed to attach must not hide a drawing. A live one keeps
+  // the background, and the drawing waits behind the Generated UI button.
+  $effect(() => {
+    if (desktopOpen && newUi && $desktopUnavailable && !$desktopLink) session?.closeDesktop();
+  });
   setProvisioning(() => $provisioning!);
   setDesktopSession(() => session ?? null);
   setRoutingReader(() => session?.routing ?? null);
