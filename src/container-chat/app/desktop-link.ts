@@ -1,6 +1,7 @@
 import type { Spec } from '@json-render/core';
 import { z } from 'zod';
-import { DesktopWire, WireError, type TabRecord } from '../desktop/wire';
+import { DesktopWire, WireError, type InputEvent, type TabRecord } from '../desktop/wire';
+import { bindViewportInput, type ViewportInput, type ViewportMode } from '../desktop/viewport-input';
 import { DesktopScreen } from '../desktop/screen';
 import { applyDesktopPatches, validateDesktopSpec } from '../desktop/xfce-catalog';
 
@@ -24,6 +25,8 @@ const CHUNK = 0x8000;
 const CREDIT_INTERVAL = 96n * 1024n;
 const MAX_EVENT = 64 * 1024;
 const MAX_RETURNS = 16;
+const MAX_INPUTS = 32;
+const FOCUS_TIMEOUT = 5_000;
 // The door emits an SSE keepalive after 20 seconds of silence.
 const RECEIVE_TIMEOUT = 45_000;
 const FIRST_FRAME_TIMEOUT = 90_000;
@@ -102,7 +105,12 @@ class Viewport {
   readonly wire = new DesktopWire();
   readonly screen = new DesktopScreen();
   readonly fragments = new Fragments();
-  viewer?: { canvas: HTMLCanvasElement; shown: (visible: boolean) => void };
+  mode: ViewportMode = 'waiting';
+  viewer?: {
+    canvas: HTMLCanvasElement;
+    shown: (visible: boolean, mode: ViewportMode) => void;
+    input: ViewportInput;
+  };
   consumed = 0n;
   credited = 0n;
   pending = 0;
@@ -123,13 +131,19 @@ class Viewport {
     this.height = height;
   }
 
+  setMode(mode: ViewportMode): void {
+    this.mode = mode;
+    this.viewer?.shown(Boolean(this.wire.presentedFrame || this.pending), mode);
+  }
+
   clear(): void {
     clearTimeout(this.deadline);
     cancelAnimationFrame(this.paint);
     this.screen.clear();
     if (this.viewer) {
+      this.viewer.input.detach();
       this.viewer.canvas.width = 0;
-      this.viewer.shown(false);
+      this.viewer.shown(false, 'waiting');
       this.viewer = undefined;
     }
   }
@@ -151,6 +165,10 @@ export class DesktopLink {
   #abort = new AbortController();
   #wire = new DesktopWire();
   #views = new Map<number, Viewport>();
+  #owner?: Viewport;
+  #focusTimer?: number;
+  #inputs: InputEvent[] = [];
+  #inputFrame = 0;
   #layout = new Fragments();
   #revision = 0;
   #resyncing = false;
@@ -260,8 +278,32 @@ export class DesktopLink {
         const view = this.#views.get(data.generation);
         if (!view) return;
         if (event.id !== `viewport-${data.generation}` || view.windowId !== data.windowId) throw new WireError();
-        const ready = view.wire.decode(decode64(data.tab));
-        if (ready.type !== 'state' || ready.state !== 'ready') throw new WireError();
+        // Focus replies share the media sequence, including tiles still in the bitmap decoder.
+        const bytes = decode64(data.tab);
+        view.decoding = view.decoding.then(() => {
+          if (this.#views.get(view.generation) !== view) return;
+          const record = view.wire.decode(bytes);
+          if (record.type === 'state' && record.state === 'ready') return;
+          if (record.type !== 'focus') throw new WireError();
+          if (record.cancelled) return; // A crossing approval is not a release acknowledgement.
+          if (record.accepted) {
+            if (this.#owner !== view) {
+              // Layout loss can have scheduled a release behind this very reply.
+              if (view.mode === 'releasing' || this.#viewOnly) return;
+              throw new WireError();
+            }
+            if (this.#viewOnly || !view.viewer?.input.focused() || !this.#clientFocused(view)) {
+              this.#release(view);
+              return;
+            }
+            clearTimeout(this.#focusTimer);
+            view.setMode('active');
+          } else {
+            const refused = view.mode === 'requesting';
+            this.#dropInput(view);
+            view.setMode(this.#viewOnly ? 'viewOnly' : refused ? 'denied' : 'ready');
+          }
+        }).catch(() => this.#finish('Desktop response rejected'));
         return;
       }
       const record = this.#wire.decode(decode64(data.tab));
@@ -279,8 +321,11 @@ export class DesktopLink {
         this.#frameDeadline = now + FIRST_FRAME_TIMEOUT;
         if (this.#screen) this.#roundTripDeadline = now + ROUND_TRIP_TIMEOUT;
         this.#watch();
-      } else if (record.state === 'viewOnly') this.#viewOnly = true;
-      else if (record.state !== 'starting') {
+      } else if (record.state === 'viewOnly') {
+        this.#viewOnly = true;
+        if (this.#owner) this.#release(this.#owner);
+        for (const view of this.#views.values()) view.setMode('viewOnly');
+      } else if (record.state !== 'starting') {
         this.#finish(stateLabel[record.state]);
         return;
       }
@@ -358,11 +403,33 @@ export class DesktopLink {
       views.set(generation, view ?? new Viewport(generation, windowId, width, height));
     }
     for (const [generation, view] of this.#views) {
-      if (!views.has(generation)) { view.clear(); this.#creditDue.delete(view); }
+      if (!views.has(generation)) {
+        this.#dropInput(view);
+        view.clear();
+        this.#creditDue.delete(view);
+        this.#returns = this.#returns.filter(entry => entry.viewport !== generation);
+      }
     }
     this.#views = views;
     this.#spec = next;
     this.#revision = revision;
+    const owner = this.#owner;
+    if (owner) {
+      const focused = this.#clientFocused(owner);
+      if (focused && !owner.wire.focusId) this.#requestFocus(owner);
+      else if (!focused && owner.wire.focusId) {
+        // A revocation may already be queued behind a slow tile. Stop locally
+        // now, but don't echo a release for a grant the guest already revoked.
+        const focus = owner.wire.focusId;
+        this.#dropInput(owner);
+        owner.setMode('releasing');
+        owner.decoding = owner.decoding.then(() => {
+          if (this.#views.get(owner.generation) === owner && owner.wire.focusId === focus) {
+            this.#send({ type: 'release', focus }, owner);
+          }
+        });
+      }
+    }
     if (this.#resyncing) this.#setNote(this.#viewOnly ? stateLabel.viewOnly : stateLabel.ready);
     this.#resyncing = false;
     this.#frameDeadline = undefined;
@@ -384,6 +451,13 @@ export class DesktopLink {
     const record = view.wire.decode(bytes);
     if (record.type === 'begin') {
       if (record.frame !== frame || record.width !== view.width || record.height !== view.height) throw new WireError();
+      if (record.full) {
+        this.#dropInput(view);
+        cancelAnimationFrame(view.paint);
+        clearTimeout(view.deadline);
+        view.pending = 0;
+        view.setMode('waiting');
+      }
       view.frame = frame;
       view.epoch = record.epoch;
       view.screen.begin(record);
@@ -412,7 +486,7 @@ export class DesktopLink {
   #present(view: Viewport): void {
     const viewer = view.viewer;
     if (!viewer || !view.screen.paint(viewer.canvas)) return;
-    viewer.shown(true);
+    viewer.shown(true, view.mode);
     if (!view.pending) return;
     cancelAnimationFrame(view.paint);
     const frame = view.pending;
@@ -425,6 +499,7 @@ export class DesktopLink {
         view.pending = 0;
         clearTimeout(view.deadline);
         this.#send({ type: 'presented', frame }, view);
+        if (view.mode === 'waiting') view.setMode(this.#viewOnly ? 'viewOnly' : 'ready');
       });
     });
   }
@@ -455,18 +530,106 @@ export class DesktopLink {
   }
 
   attachViewport(windowId: string, generation: number, canvas: HTMLCanvasElement,
-    shown: (visible: boolean) => void): () => void {
+    shown: (visible: boolean, mode: ViewportMode) => void): () => void {
     const view = this.#views.get(generation);
     if (!view || view.windowId !== windowId) return () => { canvas.width = 0; };
-    view.viewer = { canvas, shown };
+    const previous = view.viewer;
+    if (previous) {
+      this.#release(view);
+      previous.input.detach();
+      previous.canvas.width = 0;
+      previous.shown(false, 'waiting');
+    }
+    const input = bindViewportInput(canvas, {
+      mode: () => view.mode,
+      request: () => this.#capture(view),
+      release: () => this.#release(view),
+      input: event => this.#enqueue(view, event)
+    });
+    view.viewer = { canvas, shown, input };
     this.#present(view);
     return () => {
+      if (view.viewer?.input !== input) return;
+      this.#release(view);
+      input.detach();
       canvas.width = 0;
-      if (view.viewer?.canvas === canvas) {
-        cancelAnimationFrame(view.paint);
-        view.viewer = undefined;
-      }
+      cancelAnimationFrame(view.paint);
+      view.viewer = undefined;
     };
+  }
+
+  #clientFocused(view: Viewport): boolean {
+    return !!this.#spec && Object.values(this.#spec.elements).some(element => element.type === 'DesktopWindow' &&
+      element.props.windowId === view.windowId && element.props.focused === true);
+  }
+
+  #capture(view: Viewport): void {
+    if (!this.#screen || !this.#ready || this.#viewOnly || this.#views.get(view.generation) !== view ||
+        !view.wire.presentedFrame || (view.mode !== 'ready' && view.mode !== 'denied')) return;
+    if (this.#owner) this.#release(this.#owner);
+    // Never queue a gesture behind somebody else's outstanding release.
+    for (const other of this.#views.values()) if (other.mode === 'releasing') return;
+    this.#owner = view;
+    view.setMode('requesting');
+    this.#focusTimer = window.setTimeout(() => this.#release(view), FOCUS_TIMEOUT);
+    // Raising a background client isn't authority to type into it. Wait for
+    // the matching layout, then for a separate, generation-bound focus grant.
+    if (this.#clientFocused(view)) this.#requestFocus(view);
+    else this.sendAction('focusWindow', { windowId: view.windowId });
+  }
+
+  #requestFocus(view: Viewport): void {
+    if (!view.viewer?.input.focused()) { this.#release(view); return; }
+    this.#send({ type: 'focusRequest', frame: view.wire.presentedFrame }, view);
+  }
+
+  #dropInput(view: Viewport): void {
+    if (this.#owner !== view) return;
+    this.#owner = undefined;
+    clearTimeout(this.#focusTimer);
+    cancelAnimationFrame(this.#inputFrame);
+    this.#inputFrame = 0;
+    this.#inputs.length = 0;
+    view.viewer?.input.reset();
+  }
+
+  #release(view: Viewport): void {
+    if (this.#owner !== view) return;
+    this.#dropInput(view);
+    const focus = view.wire.focusId;
+    view.setMode(focus ? 'releasing' : 'ready');
+    if (focus) this.#send({ type: 'release', focus }, view);
+  }
+
+  #enqueue(view: Viewport, event: InputEvent): void {
+    if (this.#owner !== view || view.mode !== 'active' || this.#viewOnly) return;
+    const last = this.#inputs.at(-1);
+    if (event.type === 'move' && last?.type === 'move') {
+      this.#inputs[this.#inputs.length - 1] = event;
+    } else {
+      // Never discard an isolated up/down edge under backpressure.
+      if (this.#inputs.length === MAX_INPUTS) { this.#release(view); return; }
+      this.#inputs.push(event);
+    }
+    if (!this.#sending && !this.#inputFrame) {
+      this.#inputFrame = requestAnimationFrame(() => {
+        this.#inputFrame = 0;
+        if (!this.#sending) this.#sendInput();
+      });
+    }
+  }
+
+  // Keep the batch unencoded and cancellable until its POST can start. The
+  // wire validates the whole batch against the last committed presentation.
+  #sendInput(): void {
+    const view = this.#owner;
+    if (!view || !this.#inputs.length) return;
+    if (this.#viewOnly || view.mode !== 'active' || !view.viewer?.input.focused()) {
+      this.#release(view);
+      return;
+    }
+    this.#send({ type: 'input', focus: view.wire.focusId, frame: view.wire.presentedFrame, events: this.#inputs }, view);
+    this.#inputs.length = 0;
   }
 
   sendAction(action: string, params: Record<string, unknown> = {}): void {
@@ -493,6 +656,7 @@ export class DesktopLink {
     this.#sending = true;
     try {
       while ((this.#returns.length || this.#creditDue.size) && !this.#abort.signal.aborted) {
+        const credit = !this.#returns.length;
         const { tab, viewport } = this.#returns.shift() ?? this.#nextCredit();
         const response = await fetch('/api/chat', {
           method: 'POST', credentials: 'omit', headers: { 'content-type': 'application/json' },
@@ -501,6 +665,8 @@ export class DesktopLink {
         });
         if (!response.ok) throw new Error(`Desktop response refused (${response.status})`);
         await response.body?.cancel();
+        // Alternate with cumulative credits; neither a drag nor a busy display can starve the other.
+        if (!this.#returns.length && (credit || !this.#creditDue.size)) this.#sendInput();
       }
     } catch (error) {
       this.#finish(error instanceof Error ? error.message : 'Desktop connection failed');
@@ -510,6 +676,7 @@ export class DesktopLink {
   #clear(): void {
     this.#frameDeadline = undefined;
     this.#layout = new Fragments();
+    if (this.#owner) this.#dropInput(this.#owner);
     for (const view of this.#views.values()) view.clear();
     this.#views.clear();
     this.#creditDue.clear();

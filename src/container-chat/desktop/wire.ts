@@ -123,6 +123,13 @@ export class DesktopWire {
   #control: "idle" | "requested" | "active" | "cancelling" | "releasing" = "idle";
   #held = 0n;
 
+  static supportsKey(code: string): boolean { return usages.has(code); }
+
+  // The return sequence also counts credits, so callers must not reconstruct
+  // a focus ID or infer a presented frame from the frame being decoded.
+  get focusId(): number { return this.#focus; }
+  get presentedFrame(): number { return this.#presented; }
+
   #release() {
     this.#held = 0n;
     this.#control = "idle";
