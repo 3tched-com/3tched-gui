@@ -3,7 +3,7 @@
   import { watchPainting } from './painting';
   import { JsonUIProvider, Renderer, type BaseComponentProps, type Spec } from '@json-render/svelte';
   import { getDesktopSession } from '../app/session';
-  import { setDesktopActionDispatcher } from '../desktop/action-context';
+  import { setDesktopLink } from '../desktop/action-context';
   import { xfceRegistry } from '../desktop/xfce-registry';
 
   let { props: _props }: BaseComponentProps<Record<string, never>> = $props();
@@ -11,75 +11,77 @@
   const surface = session?.desktopSurface;
   const issue = session?.desktopIssue;
   const link = session?.desktopLink;
-  let canvas: HTMLCanvasElement;
   let visible = $state(false);
-  let controls = $state(false);
   let spec = $state.raw<Spec | null>(null);
-  let note = $state('Opening the desktop');
-
-  setDesktopActionDispatcher((action, params) => {
-    $link?.sendAction(action, params);
-  });
+  let note = $state('');
+  setDesktopLink(() => visible ? $link ?? null : null);
 
   onMount(() => {
     if (!session) return;
     let painting = true;
-    const update = () => session.setDesktopVisible(painting && !document.hidden);
-    const pause = () => session.setDesktopVisible(false);
+    let hidden = false;
+    const update = () => {
+      visible = !hidden && painting && !document.hidden;
+      session.setDesktopVisible(visible);
+    };
+    const pause = () => { hidden = true; update(); };
+    const resume = () => { hidden = false; update(); };
     update();
     document.addEventListener('visibilitychange', update);
     window.addEventListener('pagehide', pause);
-    window.addEventListener('pageshow', update);
+    window.addEventListener('pageshow', resume);
     const stopWatching = watchPainting(now => { painting = now; update(); });
     return () => {
       stopWatching();
       document.removeEventListener('visibilitychange', update);
       window.removeEventListener('pagehide', pause);
-      window.removeEventListener('pageshow', update);
+      window.removeEventListener('pageshow', resume);
       pause();
     };
   });
 
-  $effect(() => {
-    const active = $link;
+  // Clear the previous tree before any child can attach to a replacement link.
+  $effect.pre(() => {
+    const active = visible && $link;
     if (!active) return;
-    const detachSpec = active.attachSpec(next => { spec = next; }, next => { note = next; });
-    const detachScreen = active.attachScreen(canvas, shown => {
-      visible = shown;
-    }, () => session?.noteDesktopFrame());
+    const detach = active.attachSpec(next => { spec = next; }, next => { note = next; });
     return () => {
-      detachSpec();
-      detachScreen();
-      visible = controls = false;
+      detach();
       spec = null;
+      note = '';
     };
+  });
+
+  // A mounted tree (even an empty workspace) proves the stream is live.
+  // Pixel presentation acknowledgements belong to each viewport, not this signal.
+  const mounted = $derived(visible && spec ? $link : null);
+  $effect(() => {
+    if (mounted) session?.noteDesktopFrame();
   });
 </script>
 
 <section class="frame" aria-label={$surface?.description ?? 'Desktop'}>
-  {#if spec?.root}
-    <details bind:open={controls}>
-      <summary>Desktop controls</summary>
-      {#if controls}
+  {#if mounted && spec}
+    {#key mounted}
+      <div class="workspace" inert={note === 'View only'}>
         <JsonUIProvider>
           <Renderer {spec} registry={xfceRegistry} />
         </JsonUIProvider>
-      {/if}
-    </details>
+      </div>
+      {#if note === 'View only'}<span class="mode" role="status">{note}</span>{/if}
+    {/key}
+  {:else if !$link && visible}
+    <p role="status">{$issue || 'Desktop disconnected'}</p>
+    <button type="button" onclick={() => session?.openDesktop()}>Reconnect</button>
+  {:else}
+    <p role="status">{note || 'Opening the desktop'}</p>
+    {#if $link}<button type="button" onclick={() => session?.closeDesktop()}>Cancel</button>{/if}
   {/if}
-  <div class="screen">
-    <canvas bind:this={canvas} width="0" height="0" hidden={!visible} aria-label="Live XFCE desktop">Live XFCE desktop</canvas>
-    {#if !visible}<p role="status">{(!$link && $issue) || note}</p>{/if}
-  </div>
 </section>
 
 <style>
-  .frame { display: flex; flex-direction: column; width: 100%; height: 100%; overflow: hidden; background: #101010; color: #fff; }
-  .screen { position: relative; flex: 1; min-height: 0; }
-  canvas { width: 100%; height: 100%; object-fit: contain; }
-  canvas:not([hidden]) { display: block; }
-  details { max-height: 45%; overflow: auto; }
-  summary { width: fit-content; padding: .3rem .6rem; font-size: .85rem; cursor: pointer; }
-  summary:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
-  p { position: absolute; top: .5rem; left: .6rem; margin: 0; }
+  .frame { position: relative; width: 100%; height: 100%; overflow: hidden; background: #101010; color: #fff; }
+  .workspace { width: 100%; height: 100%; }
+  .mode { position: absolute; top: 3rem; right: .5rem; padding: .2rem .4rem; background: #101010; pointer-events: none; }
+  p { margin: .5rem .6rem; }
 </style>

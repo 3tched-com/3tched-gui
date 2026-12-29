@@ -1,6 +1,6 @@
 <script lang="ts" module>
   import type { Spec } from '@json-render/svelte';
-  import { applyDesktopPatches } from '../../container-chat/desktop/xfce-catalog';
+  import { applyDesktopPatches, validateDesktopSpec } from '../../container-chat/desktop/xfce-catalog';
 
   // Dev-only bisect fixture: one workspace, one panel, one window, one pane.
   // Replayed from null the way a real frame arrives, so the tree is the same
@@ -33,8 +33,8 @@
           display: ':0',
           activeWorkspace: 0,
           workspaces: [{ id: 0, name: 'Workspace 1', active: true }],
-          windows: [{ id: 'w1', title: 'Terminal', focused: true, minimized: false }],
-          launchers: [{ id: 'term', label: 'Terminal' }]
+          windows: [{ id: 'terminal', title: 'Terminal', focused: true, minimized: false }],
+          launchers: [{ id: 'terminal', label: 'Terminal' }]
         }
       }
     },
@@ -44,9 +44,9 @@
       value: {
         type: 'DesktopWindow',
         props: {
-          windowId: 'w1',
+          windowId: 'terminal',
           title: 'Terminal',
-          wmClass: 'xterm',
+          wmClass: '3tched.TerminalPane',
           x: 40,
           y: 60,
           width: 720,
@@ -68,6 +68,7 @@
       }
     }
   ]);
+  validateDesktopSpec(fixture);
 </script>
 
 <script lang="ts">
@@ -75,20 +76,34 @@
   import { JsonUIProvider, Renderer } from '@json-render/svelte';
   import { xfceRegistry } from '../../container-chat/desktop/xfce-registry';
   import { DesktopLink } from '../../container-chat/app/desktop-link';
+  import { setDesktopLink } from '../../container-chat/desktop/action-context';
 
   // Dev servers and tests mount it; a production build only when flagged.
   const enabled = import.meta.env.DEV || import.meta.env.VITE_DESKTOP_HARNESS === '1';
-  let spec = $state<Spec | null>(fixture);
+  let spec = $state.raw<Spec | null>(fixture);
   let note = $state('');
   let live = $state(false);
+  let link = $state.raw<DesktopLink | null>(null);
+  setDesktopLink(() => link);
 
   onMount(() => {
+    if (!enabled) return;
     live = new URLSearchParams(location.search).get('live') === '1';
     if (!live) return;
     spec = null;
-    const link = DesktopLink.connect();
-    const detach = link.attachSpec((next) => { spec = next; }, (value) => { note = value; });
-    return () => { detach(); link.close(); };
+    const active = DesktopLink.connect();
+    link = active;
+    const detach = active.attachSpec((next) => { spec = next; }, (value) => { note = value; });
+    const close = () => {
+      window.removeEventListener('pagehide', close);
+      detach();
+      active.close();
+      link = null;
+      spec = null;
+      note = '';
+    };
+    window.addEventListener('pagehide', close);
+    return close;
   });
 </script>
 

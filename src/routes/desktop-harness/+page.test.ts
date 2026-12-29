@@ -8,7 +8,7 @@ describe('desktop harness', () => {
     // The assertion is the mounted tree: workspace, panel, window, pane.
     expect(container.querySelector('.xfce-workspace')).not.toBeNull();
     expect(container.querySelector('[aria-label="XFCE Desktop Panel"]')).not.toBeNull();
-    expect(container.querySelector('[data-window-id="w1"]')).not.toBeNull();
+    expect(container.querySelector('[data-window-id="terminal"]')).not.toBeNull();
     expect(container.querySelector('.xfce-window .title-text')?.textContent).toBe('Terminal');
     expect(container.querySelector('.xfce-window .terminal-pane, .xfce-window [class*="terminal"]')).not.toBeNull();
   });

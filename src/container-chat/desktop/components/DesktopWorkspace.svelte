@@ -15,7 +15,7 @@
 </script>
 
 <div class="xfce-workspace" data-display={props.display} data-size="{props.width}x{props.height}">
-  <div class="xfce-stage">
+  <div class="xfce-stage" style:--guest-width={props.width} style:--guest-height={props.height}>
     {#if children}
       {@render children()}
     {/if}
@@ -24,22 +24,31 @@
 
 <style>
   .xfce-workspace {
-    display: flex;
-    flex-direction: column;
+    container-type: size;
+    display: grid;
+    place-items: var(--desktop-align, center);
     width: 100%;
     height: 100%;
     min-height: 0;
     background: var(--ink, #141414);
     color: var(--paper, #f6f4ef);
-    overflow: hidden;
+    overflow: var(--desktop-overflow, hidden);
   }
   .xfce-stage {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-    flex: 1;
-    min-height: 0;
-    overflow: auto;
-    padding: 0 0 0.75rem 0;
+    /* Scale guest coordinates, not the controls or the backing canvases. */
+    --panel-height: 3rem;
+    --title-height: 1.875rem;
+    --chrome: calc(var(--panel-height) + var(--title-height));
+    --unit: var(--desktop-unit, max(0px, min(100cqw / var(--guest-width), (100cqh - var(--chrome)) / var(--guest-height))));
+    position: relative;
+    isolation: isolate;
+    width: calc(var(--guest-width) * var(--unit));
+    height: calc(var(--guest-height) * var(--unit) + var(--chrome));
+    overflow: hidden;
+    background: linear-gradient(135deg, #19354a, #174c64 55%, #19354a);
+  }
+  .xfce-stage :global(:focus-visible) {
+    outline: 2px solid var(--pop-yellow, #ffdb42);
+    outline-offset: -2px;
   }
 </style>

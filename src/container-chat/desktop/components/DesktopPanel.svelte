@@ -36,9 +36,11 @@
         class="panel-btn task-btn"
         class:focused={win.focused}
         class:minimized={win.minimized}
+        aria-pressed={win.focused}
+        title={win.title}
         onclick={() => dispatch('focusWindow', { windowId: win.id })}
       >
-        {win.title}
+        {win.title || win.id}
       </button>
     {/each}
   </div>
@@ -49,6 +51,9 @@
         type="button"
         class="panel-btn ws-btn"
         class:active={ws.active}
+        aria-label={ws.name || `Workspace ${ws.id + 1}`}
+        aria-pressed={ws.active}
+        title={ws.name}
         onclick={() => dispatch('switchWorkspace', { workspaceId: ws.id })}
       >
         {ws.id + 1}
@@ -60,14 +65,16 @@
 <style>
   .xfce-panel {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.4rem 0.65rem;
+    box-sizing: border-box;
+    height: var(--panel-height);
+    padding: 0 0.65rem;
+    overflow-x: auto;
+    white-space: nowrap;
     background: color-mix(in srgb, var(--ink, #141414) 88%, var(--paper, #f6f4ef) 12%);
     border-bottom: 1px solid color-mix(in srgb, var(--paper, #f6f4ef) 18%, transparent);
-    position: sticky;
-    top: 0;
+    position: relative;
     z-index: 10;
   }
   .panel-group {
@@ -95,13 +102,20 @@
     border: 1px solid color-mix(in srgb, var(--paper, #f6f4ef) 22%, transparent);
     background: transparent;
     color: var(--paper, #f6f4ef);
-    font-size: 0.78rem;
+    font-size: 0.85rem;
+    min-height: 1.875rem;
     padding: 0.2rem 0.5rem;
     cursor: pointer;
     white-space: nowrap;
   }
   .panel-btn:hover {
     background: color-mix(in srgb, var(--paper, #f6f4ef) 12%, transparent);
+  }
+  .task-btn {
+    flex: none;
+    max-width: 16rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .task-btn.focused,
   .ws-btn.active {

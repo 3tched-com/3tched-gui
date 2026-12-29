@@ -26,7 +26,11 @@
     class="xfce-window"
     class:focused={props.focused}
     data-window-id={props.windowId}
-    aria-label={props.title}
+    style:--x={props.x}
+    style:--y={props.y}
+    style:--width={props.width}
+    style:--height={props.height}
+    aria-label={props.title || props.wmClass}
   >
     <div class="window-bar">
       <button
@@ -34,7 +38,7 @@
         class="window-title"
         onclick={() => dispatch('focusWindow', { windowId: props.windowId })}
       >
-        <span class="title-text">{props.title}</span>
+        <span class="title-text">{props.title || props.windowId}</span>
         <span class="wm-class">{props.wmClass}</span>
       </button>
       <div class="window-controls">
@@ -68,20 +72,28 @@
   .xfce-window {
     display: flex;
     flex-direction: column;
-    margin: 0 0.75rem;
-    border: 1px solid color-mix(in srgb, var(--paper, #f6f4ef) 24%, transparent);
+    position: absolute;
+    left: calc(var(--x) * var(--unit));
+    top: calc(var(--panel-height) + var(--y) * var(--unit));
+    width: calc(var(--width) * var(--unit));
+    height: calc(var(--title-height) + var(--height) * var(--unit));
+    overflow: hidden;
+    outline: 1px solid color-mix(in srgb, var(--paper, #f6f4ef) 24%, transparent);
     background: color-mix(in srgb, var(--ink, #141414) 94%, var(--paper, #f6f4ef) 6%);
-    min-height: 16rem;
+    box-shadow: 0 .4rem 1rem #0005;
   }
   .xfce-window.focused {
-    border-color: var(--paper, #f6f4ef);
+    z-index: 1;
+    outline-color: var(--paper, #f6f4ef);
   }
   .window-bar {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.5rem;
-    padding: 0.3rem 0.5rem;
+    flex: none;
+    height: var(--title-height);
+    box-sizing: border-box;
+    padding-left: 0.5rem;
     background: color-mix(in srgb, var(--ink, #141414) 84%, var(--paper, #f6f4ef) 16%);
     border-bottom: 1px solid color-mix(in srgb, var(--paper, #f6f4ef) 16%, transparent);
   }
@@ -95,6 +107,8 @@
     gap: 0.5rem;
     cursor: pointer;
     padding: 0;
+    height: 100%;
+    overflow: hidden;
     text-align: left;
     flex: 1;
     min-width: 0;
@@ -110,6 +124,9 @@
     font-size: 0.72rem;
     opacity: 0.65;
     font-family: monospace;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .window-controls {
     display: flex;
@@ -120,8 +137,8 @@
     border: 1px solid color-mix(in srgb, var(--paper, #f6f4ef) 24%, transparent);
     background: transparent;
     color: inherit;
-    width: 1.5rem;
-    height: 1.4rem;
+    width: 1.875rem;
+    height: 1.75rem;
     line-height: 1;
     cursor: pointer;
     font-family: monospace;
@@ -131,6 +148,7 @@
   }
   .window-body {
     flex: 1;
+    overflow: hidden;
     display: flex;
     flex-direction: column;
     min-height: 0;

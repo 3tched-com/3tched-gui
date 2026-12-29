@@ -1,4 +1,4 @@
-// One binary WebSocket message, not one underlying read. All integers use
+// One reassembled display or return record, not one transport read. All integers use
 // network order: kind:u16, display epoch:u32, sequence:u32, body length:u16.
 export const DESKTOP_PROTOCOL = "3tched.desktop.v1";
 const HEADER = 12;

@@ -103,11 +103,24 @@
   // one by naming a component, and no replaced item stays mounted.
   const desktopFrame = Symbol('DesktopFrame');
   type Drawing = { spec: Spec; mode?: ChatMode; messageId?: string; complete?: boolean };
-  type CanvasItem = Drawing | typeof desktopFrame;
-  let current = $state.raw<CanvasItem>();
+  let desktopOpen = $state(false);
+  let page: HTMLDivElement;
+  let actualSize = $state(false);
+  let fullscreen = $state(false);
+  let displayIssue = $state('');
+  async function toggleFullscreen() {
+    displayIssue = '';
+    try {
+      if (document.fullscreenElement === page) await document.exitFullscreen();
+      else await page.requestFullscreen();
+    } catch {
+      displayIssue = 'Fullscreen is unavailable.';
+    }
+  }
+  let newUi = $state(false);
+  let drawing = $state.raw<Drawing>();
   let restored = $state.raw<Spec>();
-  const drawing = $derived(current === desktopFrame ? undefined : current);
-  const spec = $derived(current === undefined ? restored : drawing?.spec);
+  const spec = $derived(desktopOpen ? undefined : drawing?.spec ?? restored);
   const context = $derived(session?.context);
   const forma = $derived(drawing?.mode !== undefined && drawing.mode !== 'ui_render' && drawing.mode === $context?.mode);
   // Gallery mutations happen once on a completed render, never on a partial patch.
@@ -118,6 +131,7 @@
   const catalog = $derived(session?.catalog);
   const provisioning = $derived(session?.provisioning);
   const desktopDeclared = $derived(session?.desktopSurface);
+  const desktopState = $derived(session?.desktop);
   const sealsSurface = $derived(session?.sealsSurface);
   const livelogSurface = $derived(session?.livelogSurface);
   const routingSurface = $derived(session?.routingSurface);
@@ -155,18 +169,22 @@
   }
   let revision = 0;
   let pendingTurn: Drawing | undefined;
-  // Keep the item, never its mounted renderer or live attachment. A failed
-  // preview over the desktop remounts DesktopFrame with a fresh connection.
-  let previous: CanvasItem | undefined;
+  // A failed preview restores the prior drawing, never a desktop attachment.
+  let previous: Drawing | undefined;
   let turnFrame = 0;
   onDestroy(() => {
     if (turnFrame) cancelAnimationFrame(turnFrame);
   });
 
-  function replaceCanvas(item?: CanvasItem) {
+  function showGenerated() {
+    session?.closeDesktop();
+    void tick().then(() => content?.focus());
+  }
+  function replaceCanvas(item?: Drawing) {
+    if (desktopOpen) session?.closeDesktop();
     revision++;
     pendingTurn = previous = undefined;
-    current = item;
+    drawing = item;
     toolsOpen = pickerOpen = false;
     void tick().then(() => content?.focus());
   }
@@ -177,12 +195,12 @@
   function discardPreview(messageId: string) {
     if (pendingTurn?.messageId === messageId) pendingTurn = undefined;
     if (drawing?.messageId !== messageId || drawing.complete) return;
-    current = previous;
+    drawing = previous;
     previous = undefined;
+    newUi = false;
   }
 
-  // Coalesce patches, not selections. A later selection supersedes an
-  // unpainted patch; the next actual render can in turn replace anything.
+  // Keep coalescing generated views behind the desktop without stealing focus.
   function showTurn(next: Spec, mode: ChatMode, messageId: string) {
     revision++;
     pendingTurn = { spec: next, mode, messageId };
@@ -193,9 +211,10 @@
       pendingTurn = undefined;
       if (!turn) return;
       if (turn.complete) previous = undefined;
-      else if (turn.messageId !== drawing?.messageId) previous = current;
-      current = turn;
-      toolsOpen = pickerOpen = false;
+      else if (turn.messageId !== drawing?.messageId) previous = drawing;
+      drawing = turn;
+      if (desktopOpen) newUi = true;
+      else toolsOpen = pickerOpen = false;
     });
   }
   setProvisioning(() => $provisioning!);
@@ -212,10 +231,14 @@
     feeds = toStateTree(s.feeds);
     const stopFeeds = s.onFeeds((state) => (feeds = toStateTree(state)));
     const stopDesktop = s.watchDesktop(open => {
-      if (open) replaceCanvas(desktopFrame);
-      else {
-        if (previous === desktopFrame) previous = undefined;
-        if (current === desktopFrame) current = undefined;
+      desktopOpen = open;
+      newUi = false;
+      actualSize = false;
+      displayIssue = '';
+      if (open) {
+        revision++;
+        toolsOpen = pickerOpen = false;
+        void tick().then(() => content?.focus());
       }
     });
     return () => {
@@ -388,7 +411,8 @@
     } }} />
   </JsonUIProvider>
 {/snippet}
-<div class="page" style:--nav-h="{navSpec ? navHeight : 0}px" style:--top-h="{topHeight}px">
+<svelte:document onfullscreenchange={() => { fullscreen = document.fullscreenElement === page; }} />
+<div class="page" bind:this={page} class:actualSize style:--nav-h="{navSpec ? navHeight : 0}px" style:--top-h="{topHeight}px">
   <div class="header" bind:clientHeight={topHeight}>
     <TopBar bind:this={topBar} title="Workspace" onhome={home} bind:open={pickerOpen} children={session ? settings : undefined} />
     {#if session}
@@ -401,9 +425,9 @@
     {/if}
   </div>
   <main class="canvas" aria-label="Workspace" bind:this={content} tabindex="-1">
-    {#key drawing?.messageId ?? current ?? restored}
-      <div class="background-frame" class:generated={current !== desktopFrame}>
-        {#if current === desktopFrame}
+    {#key desktopOpen ? desktopFrame : drawing?.messageId ?? drawing ?? restored}
+      <div class="background-frame" class:generated={!desktopOpen}>
+        {#if desktopOpen}
           <JsonUIProvider>
             <Renderer {registry} spec={{ root: 'desktop', elements: {
               desktop: { type: 'DesktopFrame', props: {} }
@@ -426,9 +450,24 @@
       </div>
     {/key}
     {#if session}
-      <button class="tools" type="button" aria-expanded={toolsOpen} aria-controls="workspace-tools" onclick={toggleTools}>
-        {toolsOpen ? 'Hide tools' : 'Gallery & tools'}
-      </button>
+      <div class="tools">
+        <button type="button" aria-expanded={toolsOpen} aria-controls="workspace-tools" onclick={toggleTools}>
+          {toolsOpen ? 'Hide tools' : 'Gallery & tools'}
+        </button>
+        {#if desktopOpen}
+          <button type="button" onclick={showGenerated}>
+            Generated UI
+            <span aria-live="polite">{newUi ? 'New UI available' : ''}</span>
+          </button>
+          <button type="button" onclick={() => { actualSize = !actualSize; }}>{actualSize ? 'Fit desktop' : 'Actual size'}</button>
+        {:else if $desktopDeclared && $desktopState?.mode === 'on_demand'}
+          <button type="button" onclick={() => session?.openDesktop()}>Desktop</button>
+        {/if}
+        {#if desktopOpen || fullscreen}
+          <button type="button" onclick={toggleFullscreen}>{fullscreen ? 'Exit fullscreen' : 'Fullscreen'}</button>
+          {#if displayIssue}<span role="alert">{displayIssue}</span>{/if}
+        {/if}
+      </div>
     {/if}
     <div class="column" id="workspace-tools" hidden={!toolsOpen} bind:this={toolsPanel}
       tabindex="-1" role="region" aria-label="Gallery & tools">
@@ -527,7 +566,7 @@
   {#if chat}
     <ChatDock bind:this={dock} bind:size={chatSize} title="Chat" bottom="{navSpec ? navHeight : 0}px" top="{topHeight}px">
       {#if session}
-        <ChatPanel bind:this={composer} {session} currentCanvas={current === undefined || drawing?.complete ? spec : undefined} onview={showTurn} oncomplete={saveRendering} ondiscard={discardPreview} />
+        <ChatPanel bind:this={composer} {session} currentCanvas={!drawing || drawing.complete ? spec : undefined} onview={showTurn} oncomplete={saveRendering} ondiscard={discardPreview} />
       {:else}
         <p class="placeholder">Not connected yet.</p>
       {/if}
@@ -556,11 +595,19 @@
     z-index: 0;
   }
   .generated { overflow: auto; padding-bottom: 5rem; }
+  .actualSize { --desktop-unit: 1px; --desktop-overflow: auto; --desktop-align: start; }
   .tools {
     position: fixed;
     left: .75rem;
     bottom: calc(var(--nav-h) + .5rem);
     z-index: 5;
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem;
+    max-width: calc(100% - 7rem);
+  }
+  .tools span { display: block; font-size: .75rem; }
+  .tools button {
     border: 3px solid var(--ink);
     background: var(--pop-yellow);
     color: var(--ink);

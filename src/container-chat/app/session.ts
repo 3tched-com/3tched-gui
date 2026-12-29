@@ -228,13 +228,10 @@ export class Session {
   private grantSurfaceBox = writable(false);
   readonly grantSurface = readonly(this.grantSurfaceBox);
   private desktopLinkBox = writable<DesktopLink | null>(null);
-  private manualClose = false;
+  private manualClose = true;
   private desktopVisible = false;
   private selectDesktopBackground?: (open: boolean) => void;
   private desktopBlock?: keyof typeof desktopHoldReason;
-  private retryDelay?: AbortController;
-  private opening = false;
-  private desktopFrames = 0;
   /** The attachment owned by the mounted DesktopFrame. */
   readonly desktopLink = readonly(this.desktopLinkBox);
   private confirmationsBox = writable<Proposal[]>([]);
@@ -454,8 +451,7 @@ export class Session {
   private holdDesktop(reason: keyof typeof desktopHoldReason): void {
     this.desktopBlock = reason;
     this.desktopIssueBox.set(desktopHoldReason[reason]);
-    this.retryDelay?.abort();
-    get(this.desktopLinkBox)?.close();
+    this.detachDesktop();
     if (reason === 'off') this.selectDesktopBackground?.(false);
   }
 
@@ -464,10 +460,7 @@ export class Session {
     if (this.desktopVisible === visible) return;
     this.desktopVisible = visible;
     if (visible) this.resumeDesktop();
-    else {
-      this.retryDelay?.abort();
-      get(this.desktopLinkBox)?.close();
-    }
+    else this.detachDesktop();
   }
 
   /** The Settings Open action also permits a fresh on-demand start after a session ended. */
@@ -483,49 +476,34 @@ export class Session {
   }
 
   private resumeDesktop(): void {
-    if (this.canOpenDesktop && !this.opening && !get(this.desktopLinkBox)) void this.openDesktopLoop();
+    if (!this.canOpenDesktop || get(this.desktopLinkBox)) return;
+    this.desktopUnavailableBox.set(false);
+    this.desktopIssueBox.set('');
+    const link = DesktopLink.connect({ screen: true });
+    this.desktopLinkBox.set(link);
+    void link.ended.then(() => {
+      if (get(this.desktopLinkBox) !== link) return;
+      this.desktopIssueBox.set(link.note);
+      this.desktopUnavailableBox.set(true);
+      this.detachDesktop();
+    });
   }
 
-  /** One attempt at a time, backoff between silent attempts, bounded in total. */
-  private async openDesktopLoop(): Promise<void> {
-    this.opening = true;
-    try {
-      let silent = 0;
-      while (this.canOpenDesktop) {
-        this.desktopUnavailableBox.set(false);
-        const frames = this.desktopFrames;
-        const link = DesktopLink.connect({ screen: true });
-        this.desktopLinkBox.set(link);
-        await link.ended;
-        this.desktopLinkBox.set(null);
-        if (!this.canOpenDesktop) return;
-        this.desktopIssueBox.set(link.note);
-        // A rendered frame proves the carrier works; only silent attempts count.
-        silent = this.desktopFrames > frames ? 0 : silent + 1;
-        if (silent > MAX_RECONNECTS) break;
-        this.retryDelay = new AbortController();
-        await waitForReconnect(Math.max(silent, 1), this.retryDelay.signal);
-        this.retryDelay = undefined;
-      }
-    } finally {
-      this.opening = false;
-    }
-    if (this.canOpenDesktop) this.desktopUnavailableBox.set(true);
+  private detachDesktop(): void {
+    this.manualClose = true;
+    const link = get(this.desktopLinkBox);
+    this.desktopLinkBox.set(null);
+    link?.close();
   }
 
   /** Ends the view. The chatbot rerender path does not call this. */
   closeDesktop(): void {
-    this.manualClose = true;
+    this.detachDesktop();
     this.desktopIssueBox.set('');
-    this.retryDelay?.abort();
-    get(this.desktopLinkBox)?.close();
-    this.desktopLinkBox.set(null);
     this.selectDesktopBackground?.(false);
   }
 
-  /** A frame arrived: the carrier works, so the backoff starts over. */
   noteDesktopFrame(): void {
-    this.desktopFrames += 1;
     this.desktopIssueBox.set('');
   }
 

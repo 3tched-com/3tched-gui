@@ -1,7 +1,8 @@
 import type { Spec } from '@json-render/core';
-import { DesktopWire, type TabRecord } from '../desktop/wire';
+import { z } from 'zod';
+import { DesktopWire, WireError, type TabRecord } from '../desktop/wire';
 import { DesktopScreen } from '../desktop/screen';
-import { applyDesktopPatches } from '../desktop/xfce-catalog';
+import { applyDesktopPatches, validateDesktopSpec } from '../desktop/xfce-catalog';
 
 import { newTurnId } from './turn-id';
 
@@ -21,8 +22,7 @@ const stateLabel = {
 
 const CHUNK = 0x8000;
 const CREDIT_INTERVAL = 96n * 1024n;
-// One base64-encoded 64-KiB DesktopWire record plus its SSE/JSON envelope.
-const MAX_EVENT = 96 * 1024;
+const MAX_EVENT = 64 * 1024;
 const MAX_RETURNS = 16;
 // The door emits an SSE keepalive after 20 seconds of silence.
 const RECEIVE_TIMEOUT = 45_000;
@@ -45,38 +45,127 @@ function encode64(bytes: Uint8Array): string {
   return btoa(raw);
 }
 
-/** An admitted desktop on one chat turn. All replies return on that turn's URL. */
+const positive = z.int().positive().max(0xffff_ffff);
+const address = { generation: positive, windowId: z.string().regex(/^0x[0-9a-f]{8}$/) };
+const fragment = { index: z.int().nonnegative(), count: positive.max(25) };
+const part = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('data-xfce-status'), id: z.string(), data: z.union([
+    z.strictObject({ state: z.literal('disconnected') }),
+    z.strictObject({ tab: z.string() }),
+    z.strictObject({ ...address, tab: z.string() })
+  ]) }),
+  z.strictObject({ type: z.literal('data-xfce-tree'), id: z.literal('desktop-root'), data: z.unknown() }),
+  z.strictObject({ type: z.literal('data-xfce-patch'), transient: z.literal(true), data: z.unknown() }),
+  z.strictObject({ type: z.literal('data-xfce-pixel'), transient: z.literal(true),
+    data: z.strictObject({ ...address, ...fragment, frame: positive, tab: z.string() }) })
+]);
+const layoutFragment = z.strictObject({ ...fragment, revision: positive, fragment: z.string() });
+const tree = z.strictObject({ revision: positive, spec: z.custom<Spec>(value =>
+  !!value && typeof value === 'object' && 'root' in value && 'elements' in value) });
+const patch = z.strictObject({
+  base: positive, revision: positive, ops: z.array(z.strictObject({
+    op: z.enum(['add', 'replace', 'remove']),
+    path: z.string().regex(/^\/(?:root|elements\/(?:workspace|panel|(?:win|pane)-terminal|(?:win|vp)-0x[0-9a-f]{8}))$/),
+    value: z.unknown().optional()
+  })).nonempty()
+});
+
+class Fragments {
+  #chunks: Uint8Array[] = [];
+  #key = '';
+  #size = 0;
+
+  append(key: string, index: number, count: number, text: string, limit: number): Uint8Array | undefined {
+    if (index >= count || index !== this.#chunks.length || (index && this.#key !== key)) throw new WireError();
+    const bytes = decode64(text);
+    this.#size += bytes.length;
+    if (!bytes.length || this.#size > limit) throw new WireError();
+    this.#key = key;
+    this.#chunks.push(bytes);
+    if (index + 1 < count) return;
+    let result = bytes;
+    if (count > 1) {
+      result = new Uint8Array(this.#size);
+      let offset = 0;
+      for (const chunk of this.#chunks) {
+        result.set(chunk, offset);
+        offset += chunk.length;
+      }
+    }
+    this.#chunks = [];
+    this.#size = 0;
+    return result;
+  }
+}
+
+class Viewport {
+  readonly wire = new DesktopWire();
+  readonly screen = new DesktopScreen();
+  readonly fragments = new Fragments();
+  viewer?: { canvas: HTMLCanvasElement; shown: (visible: boolean) => void };
+  consumed = 0n;
+  credited = 0n;
+  pending = 0;
+  epoch = 0;
+  frame = 0;
+  paint = 0;
+  deadline?: number;
+  decoding: Promise<void> = Promise.resolve();
+  readonly generation: number;
+  readonly windowId: string;
+  readonly width: number;
+  readonly height: number;
+
+  constructor(generation: number, windowId: string, width: number, height: number) {
+    this.generation = generation;
+    this.windowId = windowId;
+    this.width = width;
+    this.height = height;
+  }
+
+  clear(): void {
+    clearTimeout(this.deadline);
+    cancelAnimationFrame(this.paint);
+    this.screen.clear();
+    if (this.viewer) {
+      this.viewer.canvas.width = 0;
+      this.viewer.shown(false);
+      this.viewer = undefined;
+    }
+  }
+}
+
+/** Dedicated, in-memory desktop reducer. No UIMessage or model turn owns its lifetime. */
 export class DesktopLink {
-  readonly ended: Promise<void>;
-  #resolveEnded!: () => void;
+  #end = Promise.withResolvers<void>();
+  readonly ended = this.#end.promise;
+  readonly #screen: boolean;
   #turn = newTurnId();
   #lastEvent = performance.now();
   #frameDeadline?: number;
   #roundTripDeadline?: number;
   #acknowledged = 0;
-  #watchdog?: ReturnType<typeof setTimeout>;
-  #paintFrame = 0;
+  #ready = false;
+  #viewOnly = false;
+  #watchdog?: number;
   #abort = new AbortController();
   #wire = new DesktopWire();
-  #epoch = 0;
-  #consumed = 0n;
-  #credited = 0n;
-  #creditTimer?: ReturnType<typeof setTimeout>;
-  #creditDue = false;
-  #pendingFrame = 0;
-  #returns: Uint8Array[] = [];
+  #views = new Map<number, Viewport>();
+  #layout = new Fragments();
+  #revision = 0;
+  #resyncing = false;
+  #creditTimer?: number;
+  #creditDue = new Set<Viewport>();
+  #returns: { tab: Uint8Array; viewport?: number }[] = [];
   #sending = false;
   #spec: Spec | null = null;
   #onSpec?: (spec: Spec | null) => void;
   #specFrame = 0;
   #notify?: (note: string) => void;
-  #screen?: DesktopScreen;
-  #viewer?: { canvas: HTMLCanvasElement; shown: (visible: boolean) => void; presented: () => void };
   #note = 'Opening the desktop';
 
   private constructor(screen: boolean) {
-    this.ended = new Promise<void>((resolve) => { this.#resolveEnded = resolve; });
-    if (screen) this.#screen = new DesktopScreen();
+    this.#screen = screen;
     this.#watch();
     void this.#load();
   }
@@ -92,7 +181,7 @@ export class DesktopLink {
     clearTimeout(this.#watchdog);
     const deadline = Math.min(idleDeadline, this.#roundTripDeadline ?? Infinity, this.#frameDeadline ?? Infinity);
     const remaining = deadline - performance.now();
-    if (remaining > 0) this.#watchdog = setTimeout(() => this.#watch(), remaining);
+    if (remaining > 0) this.#watchdog = window.setTimeout(() => this.#watch(), remaining);
     else this.#finish(deadline === this.#frameDeadline ? 'Desktop frame timed out' : 'Desktop connection timed out');
   }
 
@@ -108,8 +197,8 @@ export class DesktopLink {
       if (!response.ok || !response.body) throw new Error(`Desktop turn refused (${response.status})`);
       await this.#read(response.body);
       this.#finish('Desktop disconnected');
-    } catch (error) {
-      this.#finish(error instanceof Error ? error.message : 'Desktop unavailable');
+    } catch {
+      this.#finish('Desktop stream unavailable');
     }
   }
 
@@ -127,7 +216,7 @@ export class DesktopLink {
           if (split > MAX_EVENT) throw new Error('Desktop record too large');
           const block = buffer.slice(0, split);
           if (block === ': keepalive') this.#lastEvent = performance.now();
-          else await this.#event(block);
+          else this.#event(block);
           if (this.#abort.signal.aborted) return;
           buffer = buffer.slice(split + 2);
         }
@@ -138,7 +227,7 @@ export class DesktopLink {
     }
   }
 
-  async #event(block: string): Promise<void> {
+  #event(block: string): void {
     let kind = 'message';
     const data: string[] = [];
     for (const line of block.split('\n')) {
@@ -159,125 +248,183 @@ export class DesktopLink {
         ? chunk.errorText : 'Desktop unavailable');
       return;
     }
-    if (chunk.type !== 'data-xfce') return;
-    const part = 'data' in chunk && chunk.data;
-    if (!part || typeof part !== 'object' || !('tab' in part) || typeof part.tab !== 'string') {
-      throw new Error('Invalid desktop record');
-    }
-    await this.#tab(decode64(part.tab));
-  }
-
-  async #tab(bytes: Uint8Array): Promise<void> {
+    if (chunk.type === 'start' || chunk.type === 'finish') return;
+    const event = part.parse(chunk);
     const now = performance.now();
     if (now >= (this.#roundTripDeadline ?? Infinity)) { this.#finish('Desktop connection timed out'); return; }
-    if (now >= (this.#frameDeadline ?? Infinity)) { this.#finish('Desktop frame timed out'); return; }
-    const record = this.#wire.decode(bytes);
     this.#lastEvent = now;
-    this.#epoch = record.epoch;
-    switch (record.type) {
-      case 'ping':
-        // Only a challenge acknowledging a newer PONG proves a round trip.
-        if (this.#roundTripDeadline !== undefined && record.acknowledged > this.#acknowledged) {
+    if (event.type === 'data-xfce-status') {
+      const data = event.data;
+      if ('state' in data) { this.#finish(stateLabel.disconnected); return; }
+      if ('generation' in data) {
+        const view = this.#views.get(data.generation);
+        if (!view) return;
+        if (event.id !== `viewport-${data.generation}` || view.windowId !== data.windowId) throw new WireError();
+        const ready = view.wire.decode(decode64(data.tab));
+        if (ready.type !== 'state' || ready.state !== 'ready') throw new WireError();
+        return;
+      }
+      const record = this.#wire.decode(decode64(data.tab));
+      if (record.type === 'ping' && event.id === 'heartbeat') {
+        if (record.acknowledged > this.#acknowledged) {
           this.#acknowledged = record.acknowledged;
-          this.#roundTripDeadline = performance.now() + ROUND_TRIP_TIMEOUT;
+          this.#roundTripDeadline = now + ROUND_TRIP_TIMEOUT;
         }
-        this.#send(0, { type: 'pong', challenge: record.challenge });
+        this.#send({ type: 'pong', challenge: record.challenge });
         return;
-      case 'state':
-        if (record.state === 'ready') {
-          if (this.#screen) {
-            this.#frameDeadline ??= performance.now() + FIRST_FRAME_TIMEOUT;
-            this.#roundTripDeadline ??= performance.now() + ROUND_TRIP_TIMEOUT;
-            this.#watch();
-          }
-          this.#setNote(this.#screen ? 'Waiting for the live XFCE screen…' : stateLabel.ready);
-        } else if (record.state === 'starting' || record.state === 'viewOnly') {
-          this.#setNote(stateLabel[record.state]);
-        } else if (record.state === 'interrupted') {
-          this.#clear();
-          this.#setNote(stateLabel.interrupted);
-        } else {
-          this.#finish(stateLabel[record.state]);
-        }
+      }
+      if (record.type !== 'state' || event.id !== 'session') throw new WireError();
+      if (record.state === 'ready') {
+        this.#ready = true;
+        this.#frameDeadline = now + FIRST_FRAME_TIMEOUT;
+        if (this.#screen) this.#roundTripDeadline = now + ROUND_TRIP_TIMEOUT;
+        this.#watch();
+      } else if (record.state === 'viewOnly') this.#viewOnly = true;
+      else if (record.state !== 'starting') {
+        this.#finish(stateLabel[record.state]);
         return;
-      case 'patch':
-        this.#spec = applyDesktopPatches(this.#spec, record.patches);
-        this.#publishSpec();
+      }
+      this.#setNote(stateLabel[record.state]);
+      return;
+    }
+    if (!this.#ready) throw new WireError();
+    if (event.type === 'data-xfce-pixel') {
+      const { generation, windowId, frame, index, count, tab } = event.data;
+      const view = this.#views.get(generation);
+      if (!view || this.#resyncing) return;
+      if (!this.#screen || view.windowId !== windowId || count > 2) throw new WireError();
+      let bytes: Uint8Array | undefined;
+      try {
+        bytes = view.fragments.append(`${frame}:${count}`, index, count, tab, 65536);
+      } catch {
+        this.#resync();
         return;
-      case 'focus': return;
+      }
+      if (!bytes) return;
+      // A slow bitmap decoder must not hold up the SSE reader, heartbeat or a sibling window.
+      view.decoding = view.decoding.then(() => this.#pixels(view, frame, bytes)).catch(() => {
+        if (this.#views.get(generation) === view) this.#resync();
+      });
+      return;
     }
-    const screen = this.#screen;
-    if (!screen) throw new Error('Unexpected desktop pixels');
-    switch (record.type) {
-      case 'begin':
-        this.#frameDeadline ??= performance.now() + FRAME_TIMEOUT;
-        if (record.full) {
-          this.#pendingFrame = 0;
-          this.#setNote('Receiving the live XFCE screen…');
-        }
-        screen.begin(record);
-        break;
-      case 'tile':
-        await screen.tile(record);
-        if (this.#abort.signal.aborted) return;
-        break;
-      case 'cursor':
-        screen.cursor(record);
-        if (this.#viewer) screen.paint(this.#viewer.canvas);
-        break;
-      case 'end':
-        screen.end();
-        this.#pendingFrame = record.frame;
-        break;
+    if (this.#resyncing && event.type === 'data-xfce-patch') return;
+    try {
+      this.#applyLayout(event);
+    } catch (error) {
+      // A broken delta has no usable base. A broken replacement must not
+      // start an endless request loop or keep showing stale guest data.
+      if (event.type === 'data-xfce-tree') throw error;
+      this.#resync();
     }
-    this.#consumed += BigInt(bytes.byteLength);
-    if (record.type === 'end' || this.#consumed - this.#credited >= CREDIT_INTERVAL) {
-      this.#credit();
-    } else if (this.#creditTimer === undefined) {
-      // A smaller sealed carrier window can fill before the normal threshold.
-      this.#creditTimer = setTimeout(() => this.#credit(), 50);
+  }
+
+  #applyLayout(event: Extract<z.infer<typeof part>, { type: 'data-xfce-tree' | 'data-xfce-patch' }>): void {
+    let payload: unknown = event.data;
+    if (payload && typeof payload === 'object' && 'fragment' in payload) {
+      const { revision, index, count, fragment } = layoutFragment.parse(payload);
+      const bytes = this.#layout.append(`${event.type}:${revision}:${count}`, index, count, fragment, 1024 * 1024);
+      if (!bytes) return;
+      payload = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+      if (!payload || typeof payload !== 'object' || !('revision' in payload) || payload.revision !== revision) {
+        throw new WireError();
+      }
     }
-    if (record.type === 'end') this.#present();
+    let next: Spec;
+    let revision: number;
+    if (event.type === 'data-xfce-tree') {
+      const baseline = tree.parse(payload);
+      if (baseline.revision <= this.#revision) return;
+      next = baseline.spec;
+      revision = baseline.revision;
+    } else {
+      const delta = patch.parse(payload);
+      if (!this.#spec || delta.base !== this.#revision || delta.revision !== delta.base + 1) {
+        this.#resync();
+        return;
+      }
+      next = applyDesktopPatches(this.#spec, delta.ops);
+      revision = delta.revision;
+    }
+    validateDesktopSpec(next);
+    const views = new Map<number, Viewport>();
+    for (const element of Object.values(next.elements)) {
+      if (element.type !== 'PixelViewport') continue;
+      const { generation, windowId, width, height } = element.props as {
+        generation: number; windowId: string; width: number; height: number;
+      };
+      if (views.has(generation)) throw new WireError();
+      const view = this.#views.get(generation);
+      if (view && (view.windowId !== windowId || view.width !== width || view.height !== height)) throw new WireError();
+      views.set(generation, view ?? new Viewport(generation, windowId, width, height));
+    }
+    for (const [generation, view] of this.#views) {
+      if (!views.has(generation)) { view.clear(); this.#creditDue.delete(view); }
+    }
+    this.#views = views;
+    this.#spec = next;
+    this.#revision = revision;
+    if (this.#resyncing) this.#setNote(this.#viewOnly ? stateLabel.viewOnly : stateLabel.ready);
+    this.#resyncing = false;
+    this.#frameDeadline = undefined;
+    this.#publishSpec();
+  }
+
+  #resync(): void {
+    if (this.#resyncing || this.#abort.signal.aborted) return;
+    this.#clear();
+    this.#resyncing = true;
+    this.#frameDeadline = performance.now() + FRAME_TIMEOUT;
+    this.#watch();
+    this.#setNote('Refreshing the desktop');
+    this.#send({ type: 'action', action: 'resyncDesktop', params: {} });
+  }
+
+  async #pixels(view: Viewport, frame: number, bytes: Uint8Array): Promise<void> {
+    if (this.#views.get(view.generation) !== view) return;
+    const record = view.wire.decode(bytes);
+    if (record.type === 'begin') {
+      if (record.frame !== frame || record.width !== view.width || record.height !== view.height) throw new WireError();
+      view.frame = frame;
+      view.epoch = record.epoch;
+      view.screen.begin(record);
+      view.deadline = window.setTimeout(() => this.#resync(), FRAME_TIMEOUT);
+    } else if (view.frame !== frame) throw new WireError();
+    else if (record.type === 'tile') {
+      await view.screen.tile(record);
+      if (this.#views.get(view.generation) !== view) return;
+    } else if (record.type === 'end') {
+      view.screen.end();
+      view.pending = record.frame;
+      this.#present(view);
+    } else throw new WireError();
+    view.consumed += BigInt(bytes.byteLength);
+    this.#creditDue.add(view);
+    if (record.type === 'end' || view.consumed - view.credited >= CREDIT_INTERVAL) this.#credit();
+    else this.#creditTimer ??= window.setTimeout(() => this.#credit(), 50);
   }
 
   #credit(): void {
     clearTimeout(this.#creditTimer);
     this.#creditTimer = undefined;
-    if (this.#abort.signal.aborted || this.#credited === this.#consumed) return;
-    // Credit is cumulative, so one waiting acknowledgement covers them all.
-    // Queueing each one outran a return trip slower than the credit timer.
-    this.#creditDue = true;
-    if (!this.#sending) void this.#flush();
+    if (!this.#sending && !this.#abort.signal.aborted) void this.#flush();
   }
 
-  #encodeCredit(): Uint8Array {
-    this.#creditDue = false;
-    const tab = this.#wire.encode(0, { type: 'credit', bytes: this.#consumed });
-    this.#credited = this.#consumed;
-    return tab;
-  }
-
-  #present(): void {
-    if (!this.#viewer || !this.#screen?.paint(this.#viewer.canvas)) return;
-    this.#viewer.shown(true);
-    if (!this.#pendingFrame) return;
-    cancelAnimationFrame(this.#paintFrame);
-    const frame = this.#pendingFrame;
-    const epoch = this.#epoch;
-    const viewer = this.#viewer;
-    // shown(true) removes the hidden attribute on Svelte's next DOM flush.
-    // Allow a paint opportunity before acknowledging this particular frame.
-    this.#paintFrame = requestAnimationFrame(() => {
-      this.#paintFrame = requestAnimationFrame(() => {
-        this.#paintFrame = 0;
-        const bounds = viewer.canvas.getBoundingClientRect();
-        if (document.hidden || this.#viewer !== viewer || !viewer.canvas.isConnected ||
-            !bounds.width || !bounds.height || viewer.canvas.closest('[hidden]') ||
-            this.#epoch !== epoch || this.#pendingFrame !== frame) return;
-        this.#pendingFrame = 0;
-        this.#frameDeadline = undefined;
-        this.#send(epoch, { type: 'presented', frame });
-        if (!this.#abort.signal.aborted) viewer.presented();
+  #present(view: Viewport): void {
+    const viewer = view.viewer;
+    if (!viewer || !view.screen.paint(viewer.canvas)) return;
+    viewer.shown(true);
+    if (!view.pending) return;
+    cancelAnimationFrame(view.paint);
+    const frame = view.pending;
+    view.paint = requestAnimationFrame(() => {
+      view.paint = requestAnimationFrame(() => {
+        const canvas = viewer.canvas;
+        const bounds = canvas.getBoundingClientRect();
+        if (document.hidden || view.viewer !== viewer || !canvas.isConnected || !bounds.width || !bounds.height ||
+            canvas.closest('[hidden]') || view.pending !== frame || this.#views.get(view.generation) !== view) return;
+        view.pending = 0;
+        clearTimeout(view.deadline);
+        this.#send({ type: 'presented', frame }, view);
       });
     });
   }
@@ -307,39 +454,50 @@ export class DesktopLink {
     };
   }
 
-  attachScreen(canvas: HTMLCanvasElement, shown: (visible: boolean) => void, presented: () => void): () => void {
-    this.#viewer = { canvas, shown, presented };
-    try { this.#present(); } catch { this.#finish('Could not present the live XFCE screen'); }
+  attachViewport(windowId: string, generation: number, canvas: HTMLCanvasElement,
+    shown: (visible: boolean) => void): () => void {
+    const view = this.#views.get(generation);
+    if (!view || view.windowId !== windowId) return () => { canvas.width = 0; };
+    view.viewer = { canvas, shown };
+    this.#present(view);
     return () => {
       canvas.width = 0;
-      if (this.#viewer?.canvas === canvas) {
-        cancelAnimationFrame(this.#paintFrame);
-        this.#viewer = undefined;
+      if (view.viewer?.canvas === canvas) {
+        cancelAnimationFrame(view.paint);
+        view.viewer = undefined;
       }
     };
   }
 
   sendAction(action: string, params: Record<string, unknown> = {}): void {
-    if (!this.#abort.signal.aborted) this.#send(this.#epoch, { type: 'action', action, params });
+    if (!this.#viewOnly && this.#spec && !this.#abort.signal.aborted) this.#send({ type: 'action', action, params });
   }
 
-  #send(epoch: number, record: TabRecord): void {
+  #send(record: TabRecord, view?: Viewport): void {
     if (this.#returns.length >= MAX_RETURNS) { this.#finish('Desktop connection could not keep up'); return; }
     try {
-      this.#returns.push(this.#wire.encode(epoch, record));
+      const tab = (view?.wire ?? this.#wire).encode(view?.epoch ?? 0, record);
+      this.#returns.push({ tab, viewport: view?.generation });
       if (!this.#sending) void this.#flush();
     } catch { this.#finish('Desktop response rejected'); }
+  }
+
+  #nextCredit(): { tab: Uint8Array; viewport: number } {
+    const view = this.#creditDue.values().next().value!;
+    this.#creditDue.delete(view);
+    view.credited = view.consumed;
+    return { tab: view.wire.encode(0, { type: 'credit', bytes: view.credited }), viewport: view.generation };
   }
 
   async #flush(): Promise<void> {
     this.#sending = true;
     try {
-      while ((this.#returns.length || this.#creditDue) && !this.#abort.signal.aborted) {
-        const tab = this.#returns.shift() ?? this.#encodeCredit();
+      while ((this.#returns.length || this.#creditDue.size) && !this.#abort.signal.aborted) {
+        const { tab, viewport } = this.#returns.shift() ?? this.#nextCredit();
         const response = await fetch('/api/chat', {
           method: 'POST', credentials: 'omit', headers: { 'content-type': 'application/json' },
           signal: AbortSignal.any([this.#abort.signal, AbortSignal.timeout(15000)]),
-          body: JSON.stringify({ id: this.#turn, action: encode64(tab) })
+          body: JSON.stringify({ id: this.#turn, action: encode64(tab), viewport })
         });
         if (!response.ok) throw new Error(`Desktop response refused (${response.status})`);
         await response.body?.cancel();
@@ -349,19 +507,13 @@ export class DesktopLink {
     } finally { this.#sending = false; }
   }
 
-  #clearPixels(): void {
-    this.#frameDeadline = undefined;
-    cancelAnimationFrame(this.#paintFrame);
-    this.#pendingFrame = 0;
-    this.#screen?.clear();
-    if (this.#viewer) {
-      this.#viewer.canvas.width = 0;
-      this.#viewer.shown(false);
-    }
-  }
-
   #clear(): void {
-    this.#clearPixels();
+    this.#frameDeadline = undefined;
+    this.#layout = new Fragments();
+    for (const view of this.#views.values()) view.clear();
+    this.#views.clear();
+    this.#creditDue.clear();
+    this.#returns = this.#returns.filter(entry => entry.viewport === undefined);
     cancelAnimationFrame(this.#specFrame);
     this.#specFrame = 0;
     this.#spec = null;
@@ -371,12 +523,13 @@ export class DesktopLink {
   #finish(note: string): void {
     if (this.#abort.signal.aborted) return;
     this.#abort.abort();
+    this.#returns.length = 0;
     clearTimeout(this.#watchdog);
     clearTimeout(this.#creditTimer);
     this.#returns.length = 0;
     this.#clear();
     this.#setNote(note);
-    this.#resolveEnded();
+    this.#end.resolve();
   }
 
   /** Dropping the admitted turn releases the attachment, including pending actions. */

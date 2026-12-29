@@ -42,6 +42,9 @@
     <span class="prompt" aria-hidden="true">$</span>
     <input
       type="text"
+      autocomplete="off"
+      autocapitalize="off"
+      spellcheck="false"
       bind:value={cmd}
       placeholder="Run command in Gnoppix..."
       aria-label="Terminal command"
@@ -56,7 +59,7 @@
     display: flex;
     flex-direction: column;
     flex: 1;
-    min-height: 15rem;
+    min-height: 0;
     font-family: monospace;
     font-size: 0.82rem;
   }
@@ -68,6 +71,11 @@
     opacity: 0.75;
     border-bottom: 1px solid color-mix(in srgb, var(--paper, #f6f4ef) 12%, transparent);
   }
+  .cwd {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .exit.err {
     color: #ff8a80;
   }
@@ -76,7 +84,7 @@
     margin: 0;
     padding: 0.6rem;
     overflow: auto;
-    max-height: 22rem;
+    min-height: 0;
     white-space: pre-wrap;
     word-break: break-word;
     line-height: 1.4;
@@ -97,7 +105,7 @@
     border: none;
     color: inherit;
     font: inherit;
-    outline: none;
+    min-width: 0;
   }
   button {
     appearance: none;
