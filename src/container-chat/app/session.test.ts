@@ -114,6 +114,141 @@ it('reconnects after a dropped response body but stops on an invalid gRPC respon
   }
 });
 
+it('subscribes only to the chat schemas after the session starts', async () => {
+  const abort = new AbortController();
+  const calls: { ids: string[]; includeSchema?: boolean }[] = [];
+  const session = new Session({
+    async callMethod(_plugin, method) {
+      if (method === 'list_components') return completed({ components: [{ name: 'Text', props_schema: {} }] });
+      return completed({});
+    }
+  }, async function* (ids, signal, _tags, includeSchema) {
+    calls.push({ ids: [...ids], includeSchema });
+    await new Promise<void>(resolve => {
+      if (!signal || signal.aborted) return resolve();
+      signal.addEventListener('abort', () => resolve(), { once: true });
+    });
+  });
+  const feed = session.run(abort.signal);
+  const stopAreas = session.watchAreas();
+  try {
+    await vi.waitFor(() => expect(calls.length).toBeGreaterThanOrEqual(1));
+    expect(calls).toEqual([{ ids: ['threetched', 'json_render'], includeSchema: true }]);
+  } finally {
+    stopAreas();
+    abort.abort();
+    session.stop();
+    await feed;
+  }
+});
+
+it('ends every feed when logout is reported, even if the page stays open', async () => {
+  const opened: AbortSignal[] = [];
+  let loggedOut = false;
+  const session = new Session({
+    async callMethod(_plugin, method) {
+      if (loggedOut) throw Object.assign(new Error('login ended'), { code: 'UNAUTHENTICATED' });
+      if (method === 'list_components') return completed({ components: [{ name: 'Text', props_schema: {} }] });
+      return completed({});
+    },
+  }, async function* (_ids, signal) {
+    if (signal) opened.push(signal);
+    await new Promise<void>(resolve => {
+      if (!signal || signal.aborted) return resolve();
+      signal.addEventListener('abort', () => resolve(), { once: true });
+    });
+  });
+  const feed = session.run();
+  const stopAreas = session.watchAreas();
+  const stopDesktop = session.watchDesktop();
+  const stopConfirmations = session.watchConfirmations();
+  try {
+    await vi.waitFor(() => expect(opened.length).toBeGreaterThanOrEqual(3));
+    loggedOut = true;
+    await expect(session.readAreas()).resolves.toBeUndefined();
+    expect(opened.every(signal => signal.aborted)).toBe(true);
+    await feed;
+    expect(session.status).toBe('stopped');
+  } finally {
+    stopAreas();
+    stopDesktop();
+    stopConfirmations();
+    session.stop();
+  }
+});
+
+it('ends every feed when the chat stream closes cleanly', async () => {
+  const opened: AbortSignal[] = [];
+  const closeChat = Promise.withResolvers<void>();
+  const session = new Session({
+    async callMethod(_plugin, method) {
+      if (method === 'list_components') return completed({ components: [{ name: 'Text', props_schema: {} }] });
+      return completed({});
+    },
+  }, async function* (ids, signal) {
+    if (signal) opened.push(signal);
+    if (ids[0] === 'threetched') {
+      await closeChat.promise;
+      return;
+    }
+    await new Promise<void>(resolve => {
+      if (!signal || signal.aborted) return resolve();
+      signal.addEventListener('abort', () => resolve(), { once: true });
+    });
+  });
+  const feed = session.run();
+  const stopAreas = session.watchAreas();
+  const stopDesktop = session.watchDesktop();
+  const stopConfirmations = session.watchConfirmations();
+  try {
+    await vi.waitFor(() => expect(opened.length).toBeGreaterThanOrEqual(3));
+    closeChat.resolve();
+    await feed;
+    expect(opened.every(signal => signal.aborted)).toBe(true);
+    expect(session.status).toBe('stopped');
+  } finally {
+    stopAreas();
+    stopDesktop();
+    stopConfirmations();
+    closeChat.resolve();
+    session.stop();
+  }
+});
+
+it('ends every feed this session opened when the session stops', async () => {
+  const abort = new AbortController();
+  const opened: AbortSignal[] = [];
+  const session = new Session({
+    async callMethod(_plugin, method) {
+      if (method === 'list_components') return completed({ components: [{ name: 'Text', props_schema: {} }] });
+      return completed({});
+    },
+  }, async function* (_ids, signal) {
+    if (signal) opened.push(signal);
+    await new Promise<void>(resolve => {
+      if (!signal || signal.aborted) return resolve();
+      signal.addEventListener('abort', () => resolve(), { once: true });
+    });
+  });
+  const feed = session.run(abort.signal);
+  const stopAreas = session.watchAreas();
+  const stopDesktop = session.watchDesktop();
+  const stopConfirmations = session.watchConfirmations();
+  try {
+    await vi.waitFor(() => expect(opened.length).toBeGreaterThanOrEqual(3));
+    session.stop();
+    expect(opened.every(signal => signal.aborted)).toBe(true);
+    await feed;
+    expect(session.status).toBe('stopped');
+  } finally {
+    stopAreas();
+    stopDesktop();
+    stopConfirmations();
+    abort.abort();
+    session.stop();
+  }
+});
+
 it('cancels a pending reconnect on unmount without reloading the catalog', async () => {
   vi.useFakeTimers();
   const abort = new AbortController();

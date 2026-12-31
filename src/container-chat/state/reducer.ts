@@ -84,6 +84,7 @@ export class FeedReducer {
       feed.removed = f.value === undefined;
       if (feed.removed) paths.clear();
     } else {
+      if (!feed.schemaHash) feed.schemaHash = f.schema_hash ?? '';
       for (const t of this.tombstones.values()) {
         if (t.plugin === f.plugin_id && within(f.object_path, t.path) && f.state_generation <= t.generation && !f.tombstone) {
           return this.s;

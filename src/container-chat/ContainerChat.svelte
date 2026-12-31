@@ -17,7 +17,10 @@
     const { door, subscribe } = createDoor({ baseUrl: window.location.origin });
     session = new Session(door, subscribe);
     void session.run(abort.signal);
-    return () => abort.abort();
+    return () => {
+      abort.abort();
+      session?.stop();
+    };
   });
 </script>
 

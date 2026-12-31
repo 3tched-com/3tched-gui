@@ -55,11 +55,14 @@ export function parseDesktopView(value: unknown): DesktopView | undefined {
  * One browser session against the door (design §3, §4, §5). No polling:
  * - sealed components from `json_render.list_components` load independently of the picker
  *   schema arriving in Subscribe. Neither waits for `fuse.get_catalog`;
- * - state from the Subscribe stream into one reducer; data_loss, disconnect or a catalog
- *   change resets it and hydrates again.
+ * - the chat session subscribe is only `threetched` and `json_render`. The menu is
+ *   the sealed `workspace.menu` surface: the page carries it at first paint, and
+ *   the live threetched schema has the last word. Area grants still come from
+ *   `json_render.get_generator_context`;
+ * - logout or any other session end aborts every feed this Session opened.
  */
 
-export type Subscribe = (pluginIds: string[], signal?: AbortSignal, tags?: string[]) => AsyncIterable<Frame>;
+export type Subscribe = (pluginIds: string[], signal?: AbortSignal, tags?: string[], includeSchema?: boolean) => AsyncIterable<Frame>;
 
 export type SessionStatus = 'disconnected' | 'connecting' | 'live' | 'stopped' | 'error';
 
@@ -196,6 +199,23 @@ export class Session {
     return !this.contextUnknown && !!get(this.current);
   }
 
+  private pickerSchema = '';
+  /** Apply one pinned threetched schema. The same hash is not applied twice. */
+  private applyPickerSchema(frame: Frame) {
+    if (frame.schema_hash && frame.schema_hash === this.pickerSchema) return;
+    this.pickerSchema = frame.schema_hash ?? '';
+    this.replacePicker(frame.schema_hash && frame.catalog_hash ? parseSurface(frame.value) : 'Unpinned chat picker schema.');
+    if (frame.schema_hash && frame.catalog_hash) {
+      this.workspaceSurfacesBox.set(parseWorkspaceSurfaces(frame.value));
+      this.menuBox.set(parseMenu(frame.value));
+      this.desktopSurfaceBox.set(parseDesktopMember(frame.value));
+      this.sealsSurfaceBox.set(parseSealsSurface(frame.value));
+      this.livelogSurfaceBox.set(parseLivelogSurface(frame.value));
+      this.routingSurfaceBox.set(parseRoutingSurface(frame.value));
+      this.grantSurfaceBox.set(parseGrantSurface(frame.value));
+    }
+  }
+
   private replacePicker(value: PickerSurface | string) {
     this.generation++;
     this.contextRead = undefined;
@@ -206,6 +226,7 @@ export class Session {
     this.surface.set(value);
     this.desktopSurfaceBox.set(null);
     this.workspaceSurfacesBox.set([]);
+    this.menuBox.set(undefined);
     this.sealsSurfaceBox.set(false);
     this.livelogSurfaceBox.set(false);
     this.routingSurfaceBox.set(false);
@@ -267,11 +288,36 @@ export class Session {
   readonly confirmationsIssue = readonly(this.confirmationsIssueBox);
   private activeCalls = 0;
   private callWaiters: Array<() => void> = [];
+  /** One abort for this login/page session. Every feed this Session opens uses it. */
+  private readonly life = new AbortController();
 
   constructor(
     private door: Door,
     private subscribeFeed: Subscribe
   ) {}
+
+  /** End every subscription this session opened. Safe to call more than once. */
+  stop(): void {
+    if (!this.life.signal.aborted) this.life.abort();
+    this.areasRead?.abort();
+    this.confirmationsBox.set([]);
+    this.detachDesktop();
+  }
+
+  /** Combine a caller abort with this session's lifetime. */
+  private live(signal?: AbortSignal): AbortSignal {
+    return signal ? AbortSignal.any([this.life.signal, signal]) : this.life.signal;
+  }
+
+  /** Chat picker, host surfaces, and the canvas pin. Menus do not use this list. */
+  private static readonly chatPlugins = ['threetched', 'json_render'];
+
+  /** A lost login ends this session even if the page stays open. */
+  private endIfLoggedOut(error: unknown): boolean {
+    if (subscriptionCode(error) !== 'UNAUTHENTICATED') return false;
+    this.stop();
+    return true;
+  }
 
   get feeds(): FeedState {
     return this.reducer.state;
@@ -296,7 +342,7 @@ export class Session {
   watchConfirmations(): () => void {
     const controller = new AbortController();
     this.confirmationsIssueBox.set('');
-    void this.followConfirmations(controller.signal);
+    void this.followConfirmations(this.live(controller.signal));
     return () => {
       controller.abort();
       this.confirmationsBox.set([]);
@@ -310,7 +356,7 @@ export class Session {
       // A new stream is a new delivery; never decide on the previous one.
       this.confirmationsBox.set([]);
       try {
-        for await (const frame of this.subscribeFeed([CONFIRMATIONS_PLUGIN], signal, [CONFIRMATIONS_TAG])) {
+        for await (const frame of this.subscribeFeed([CONFIRMATIONS_PLUGIN], signal, [CONFIRMATIONS_TAG], false)) {
           if (signal.aborted) return;
           if (frame.kind === 'heartbeat' || frame.plugin_id !== CONFIRMATIONS_PLUGIN || frame.schema) continue;
           retries = 0;
@@ -327,6 +373,7 @@ export class Session {
       } catch (error) {
         if (signal.aborted) return;
         this.confirmationsBox.set([]);
+        if (this.endIfLoggedOut(error)) return;
         if (subscriptionCode(error) === 'PERMISSION_DENIED') {
           issue = 'This session does not have permission to view tool approvals.';
           break;
@@ -347,6 +394,7 @@ export class Session {
    * reference and the choice are sent; the result is a disposition, not the effect.
    */
   async decide(proposal: Proposal, decision: Decision): Promise<'accepted' | 'declined'> {
+    if (this.life.signal.aborted) throw new Error('This session has ended; nothing was sent.');
     if (!get(this.confirmationsBox).some(p => p.proposal_id === proposal.proposal_id && p.revision === proposal.revision)) {
       throw new Error('This proposal is no longer shown; nothing was sent.');
     }
@@ -360,54 +408,27 @@ export class Session {
     return disposition;
   }
 
-  /**
-   * Follow the one schema the homepage waits for. The feed of every plugin
-   * delivers it last or nearly so, and the menu and last drawing cannot wait
-   * for the rest. A new schema frame means a reseal, so the areas are read again.
-   */
+  /** The surfaces come from this caller's grants, already filtered by get_generator_context. */
   watchAreas(): () => void {
-    const controller = new AbortController();
     void this.readAreas();
-    void this.followCanvas(controller.signal);
     return () => {
-      controller.abort();
       this.areasRead?.abort();
     };
-  }
-
-  private async followCanvas(signal: AbortSignal) {
-    let schema = '';
-    for (let retries = 0; !signal.aborted && retries <= MAX_RECONNECTS;) {
-      try {
-        for await (const frame of this.subscribeFeed(['json_render'], signal)) {
-          if (signal.aborted) return;
-          if (frame.kind === 'heartbeat' || frame.kind === 'update') retries = 0;
-          if (frame.plugin_id !== 'json_render' || !frame.schema || !frame.schema_hash || !frame.catalog_hash) continue;
-          this.canvasPinBox.set(parseCanvasPin(frame.value));
-          if (schema && schema !== frame.schema_hash) void this.readAreas();
-          schema = frame.schema_hash;
-        }
-      } catch (error) {
-        // The feed of every plugin still carries this schema.
-        if (signal.aborted || !isRetryable(error)) return;
-      }
-      retries += 1;
-      await waitForReconnect(retries, signal);
-    }
   }
 
   /** The surfaces come back already filtered by this caller's current grants. */
   async readAreas(): Promise<void> {
     this.areasRead?.abort();
     const controller = this.areasRead = new AbortController();
+    const signal = this.live(controller.signal);
     this.areasBox.update(({ areas }) => ({ areas }));
     try {
-      const receipt = await this.call('json_render', 'get_generator_context', { include_surfaces: true }, controller.signal);
-      if (controller.signal.aborted) return;
+      const receipt = await this.call('json_render', 'get_generator_context', { include_surfaces: true }, signal);
+      if (signal.aborted) return;
       if (receipt.outcome !== 'completed' || receipt.error) throw new ReceiptError(receipt, 'No completed surface receipt.');
       this.areasBox.set({ areas: parseAreas(inner(receipt)) });
     } catch {
-      if (!controller.signal.aborted) this.areasBox.update(({ areas }) => ({ areas, error: 'The areas could not be read.' }));
+      if (!signal.aborted) this.areasBox.update(({ areas }) => ({ areas, error: 'The areas could not be read.' }));
     }
   }
 
@@ -415,11 +436,12 @@ export class Session {
   watchDesktop(selectBackground?: (open: boolean) => void): () => void {
     this.selectDesktopBackground = selectBackground;
     const controller = new AbortController();
+    const signal = this.live(controller.signal);
     this.desktopUnavailableBox.set(false);
     this.desktopConfigureBox.set(undefined);
     this.workspaceNameBox.set(undefined);
-    void this.followDesktop(controller.signal);
-    void this.hydrateWorkspace(controller.signal);
+    void this.followDesktop(signal);
+    void this.hydrateWorkspace(signal);
     return () => {
       controller.abort();
       this.selectDesktopBackground = undefined;
@@ -456,7 +478,7 @@ export class Session {
     let retries = 0;
     while (!signal.aborted) {
       try {
-        for await (const frame of this.subscribeFeed(['browser_desktop'], signal)) {
+        for await (const frame of this.subscribeFeed(['browser_desktop'], signal, [], false)) {
           if (signal.aborted) return;
           if (frame.kind === 'heartbeat' || frame.plugin_id !== 'browser_desktop') continue;
           retries = 0;
@@ -498,6 +520,7 @@ export class Session {
         } else if (get(this.desktopBox)) {
           this.holdDesktop('disconnected');
         }
+        if (this.endIfLoggedOut(error)) return;
         if (!isRetryable(error) || retries >= MAX_RECONNECTS) break;
         retries += 1;
         await waitForReconnect(retries, signal);
@@ -603,13 +626,17 @@ export class Session {
 
   async call(plugin: string, method: string, args: unknown = {}, signal?: AbortSignal): Promise<Receipt> {
     const generation = this.generation;
+    const live = this.live(signal);
     await this.acquireCallSlot();
     try {
-      signal?.throwIfAborted();
+      live.throwIfAborted();
       if ((plugin === 'project' || plugin === 'threetched' || plugin === 'elevation') && generation !== this.generation) {
         throw new Error('Chat picker changed before dispatch.');
       }
       return await this.door.callMethod(plugin, method, args);
+    } catch (error) {
+      this.endIfLoggedOut(error);
+      throw error;
     } finally {
       this.releaseCallSlot();
     }
@@ -641,7 +668,11 @@ export class Session {
 
   /** Subscribe and apply frames. Re-hydrates only on a catalog change, DATA_LOSS or a retryable
    * transport error; a stream the server ends cleanly, or any terminal error, stops the feed. */
-  async run(signal?: AbortSignal): Promise<void> {
+  async run(outer?: AbortSignal): Promise<void> {
+    const signal = this.live(outer);
+    const halt = () => this.stop();
+    outer?.addEventListener('abort', halt, { once: true });
+    if (outer?.aborted) this.stop();
     this.status = 'connecting';
     // A slow catalog read occupies at most one call slot across reconnects.
     // Only a new hydration requests another read, never the arrival of the
@@ -671,6 +702,7 @@ export class Session {
     };
     let retries = 0;
     let failure: string | undefined;
+    let canvasSchema = '';
     let received = false;
     const waiting = () => this.surface.set('Still waiting for the sealed chat picker schema…');
     let deadline = setTimeout(waiting, 60_000);
@@ -680,7 +712,10 @@ export class Session {
       this.invalidateMount();
       this.replacePicker('Chat picker subscription ended.');
     };
-    if (signal?.aborted) return stop();
+    if (signal?.aborted) {
+      this.stop();
+      return stop();
+    }
     signal?.addEventListener('abort', stop, { once: true });
     this.reducer.reset();
     this.catalogHash = '';
@@ -693,7 +728,10 @@ export class Session {
       void refreshCatalog();
       let resealed = false;
       try {
-        for await (const f of this.subscribeFeed([], signal)) {
+        // Chat needs the picker and canvas schemas. The menu is already on the
+        // page, and the live picker schema updates it, so this stream does not
+        // list every plugin.
+        for await (const f of this.subscribeFeed(Session.chatPlugins, signal, [], true)) {
           if (signal?.aborted) break;
           // A partial initial snapshot is not evidence that the stream recovered.
           if (f.kind === 'heartbeat' || f.kind === 'update') retries = 0;
@@ -710,20 +748,13 @@ export class Session {
           // applyFrame() also accepts untrusted chat data, so never use its reducer here.
           if (f.plugin_id === 'json_render' && f.schema) {
             this.canvasPinBox.set(f.schema_hash && f.catalog_hash ? parseCanvasPin(f.value) : undefined);
+            if (canvasSchema && f.schema_hash && canvasSchema !== f.schema_hash) void this.readAreas();
+            canvasSchema = f.schema_hash ?? '';
           }
           if (f.plugin_id === 'threetched' && f.schema) {
             clearTimeout(deadline);
             received = true;
-            this.replacePicker(f.schema_hash && f.catalog_hash ? parseSurface(f.value) : 'Unpinned chat picker schema.');
-            if (f.schema_hash && f.catalog_hash) {
-              this.workspaceSurfacesBox.set(parseWorkspaceSurfaces(f.value));
-              this.menuBox.set(parseMenu(f.value));
-              this.desktopSurfaceBox.set(parseDesktopMember(f.value));
-              this.sealsSurfaceBox.set(parseSealsSurface(f.value));
-              this.livelogSurfaceBox.set(parseLivelogSurface(f.value));
-              this.routingSurfaceBox.set(parseRoutingSurface(f.value));
-              this.grantSurfaceBox.set(parseGrantSurface(f.value));
-            }
+            this.applyPickerSchema(f);
           } else if (f.kind === 'heartbeat' && !received) {
             clearTimeout(deadline);
             received = true;
@@ -734,6 +765,7 @@ export class Session {
         if (!resealed) break;
       } catch (error) {
         if (signal?.aborted) break;
+        if (this.endIfLoggedOut(error)) break;
         if (!isRetryable(error) || retries >= MAX_RECONNECTS) {
           failure = subscriptionFailure(error);
           break;
@@ -751,15 +783,21 @@ export class Session {
       this.currentCatalog.set({});
       const empty = this.reducer.reset();
       for (const listener of this.listeners) listener(empty);
+      this.pickerSchema = '';
+      canvasSchema = '';
+      received = false;
       this.replacePicker(resealed ? 'Refreshing the sealed chat picker…' :
         `Reconnecting the chat picker (${retries}/${MAX_RECONNECTS})…`);
-      received = false;
       if (!resealed) await waitForReconnect(retries, signal);
       if (signal?.aborted) break;
       deadline = setTimeout(waiting, 60_000);
     }
     signal?.removeEventListener('abort', stop);
-    if (signal?.aborted) return;
+    outer?.removeEventListener('abort', halt);
+    const aborted = !!signal?.aborted;
+    // Session end, including a clean stream close, drops every feed this login opened.
+    this.stop();
+    if (aborted) return;
     if (failure) {
       clearTimeout(deadline);
       this.status = 'error';
