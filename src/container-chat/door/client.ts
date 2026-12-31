@@ -66,7 +66,8 @@ export function createDoor(opts: DoorOptions) {
           objectPath: pluginObjectPath(plugin),
           interfaceName: PLUGIN_INTERFACE,
           methodName: method,
-          arguments: [Value.fromJson((args ?? {}) as JsonValue)],
+          // An option left unset is absent, not a value JSON cannot carry.
+          arguments: [Value.fromJson(JSON.parse(JSON.stringify(args ?? {})) as JsonValue)],
           actorId: '',
           capabilityId: ''
         },
