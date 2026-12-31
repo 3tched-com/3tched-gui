@@ -98,7 +98,7 @@
   import ChatPanel from '../app/ChatPanel.svelte';
   import { onDestroy, tick, untrack } from 'svelte';
   import { areaOf, galleryFor, readAreas, readHome, setGallery, type Candidate, type Gallery } from '../app/gallery';
-  import { HOST_PLACES, lookOf, menuOf, recallAreas, rememberAreas, setAreaMenu, setAreaStatus, suggestionsFor, type Area } from '../app/areas';
+  import { HOST_PLACES, labelOf, menuOf, pageMenu, recallAreas, rememberAreas, setAreaMenu, setAreaStatus, suggestionsFor, type Area } from '../app/areas';
   import { comicComponents } from '../canvas/registry';
   import { withComicComponents } from '../catalog/comic-components';
   import ChatDock, { type DockSize } from './ChatDock.svelte';
@@ -184,6 +184,10 @@
   let galleryRevision = $state(0);
   let saveStatus = $state.raw<{ gallery: Gallery; message: string; error?: boolean }>();
   const workspaceSurfaces = $derived(session?.workspaceSurfaces);
+  // The menu is a sealed surface. The page comes with it, and the live schema has the last word.
+  const sealedMenu = $derived(session?.menu);
+  const paintedMenu = pageMenu();
+  const menu = $derived($sealedMenu ?? paintedMenu);
   const canvasPin = $derived(session?.canvasPin);
   const catalog = $derived(session?.catalog);
   const provisioning = $derived(session?.provisioning);
@@ -273,13 +277,13 @@
     drawing = lastRenders.get(picked.name);
     void tick().then(() => content?.focus({ preventScroll: true }));
     try {
-      const outcome = await composer?.renderArea(picked);
+      const outcome = await composer?.renderArea(picked, labelOf(menu, picked.name));
       if (pick === areaPick && outcome === 'answered') {
-        areaProblem = `${lookOf(picked.name).label} did not load. The answer is in the chat.`;
+        areaProblem = `${labelOf(menu, picked.name)} did not load. The answer is in the chat.`;
         chatSize = 'normal';
       }
     } catch (reason) {
-      if (pick === areaPick) areaProblem = reason instanceof Error ? reason.message : `${lookOf(picked.name).label} did not load.`;
+      if (pick === areaPick) areaProblem = reason instanceof Error ? reason.message : `${labelOf(menu, picked.name)} did not load.`;
     } finally {
       if (pick === areaPick) areaWorking = false;
     }
@@ -296,7 +300,8 @@
     return () => controller.abort();
   });
   async function keepLastRenders(from: Gallery, pin: NonNullable<typeof $canvasPin>, known: Area[], signal: AbortSignal) {
-    const missing = known.filter(({ name }) => !lastRenders.has(name)).map(({ name }) => ({ id: name, label: lookOf(name).label }));
+    const listed = new Set(menu.flatMap(({ items }) => items.map(item => item.area)));
+    const missing = known.filter(({ name }) => listed.has(name) && !lastRenders.has(name)).map(({ name }) => ({ id: name, label: labelOf(menu, name) }));
     for await (const [name, saved] of readAreas(from, missing, () => area?.name ?? drawing?.area, signal)) {
       if (lastRenders.has(name)) continue;
       try {
@@ -447,7 +452,7 @@
     try {
       if (!canPreview(next)) throw new Error('The reply used an unavailable component. Ask for a view using the current canvas catalog.');
       if (from !== undefined) lastRenders.set(from, finished);
-      const saved = await gallery.saveCandidate(next, from === undefined ? undefined : { id: from, label: lookOf(from).label });
+      const saved = await gallery.saveCandidate(next, from === undefined ? undefined : { id: from, label: labelOf(menu, from) });
       if (gallery === galleryApi && latestDrawing === next) {
         if (!sameJson(saved.spec, next)) throw new Error('Saved drawing differs.');
         saveStatus = { gallery, message: `Saved “${saved.name}” to your private candidates.` };
@@ -534,7 +539,7 @@
   });
 
   // The menu is there from the first paint and never waits for a live call.
-  const recalled = recallAreas();
+  const recalled = recallAreas(paintedMenu);
   const live = $derived($areas?.areas);
   // Which of the page's own places are open here is known with the first schema.
   const settled = $derived(!!$workspaceSurfaces?.length);
@@ -556,7 +561,7 @@
     if ($desktopDeclared) items.set('browser.desktop', $desktopState?.mode === 'off' ? 'Turn the live desktop on' : 'Open the live desktop');
     return items;
   });
-  const sections = $derived(menuOf([...places].map(([id, hint]) => ({ id, hint }))));
+  const sections = $derived(menuOf(menu, places));
   $effect(() => {
     if (live && settled) rememberAreas(live, [...places.keys()]);
   });
@@ -589,7 +594,7 @@
     untrack(() => {
       waiting = undefined;
       if (open) open();
-      else areaProblem = `${lookOf(id).label} is not open to you here.`;
+      else areaProblem = `${labelOf(menu, id)} is not open to you here.`;
     });
   });
   const shownArea = $derived(area?.name ?? (drawing ? drawing.area : homeItem && restored ? areaOf(homeItem) : undefined));
@@ -600,7 +605,7 @@
   setAreaStatus(() => {
     const again = openable.find(item => item.name === shownArea);
     return {
-      label: waiting ? lookOf(waiting).label : shownArea ? lookOf(shownArea).label : drawing ? 'From the chat' : homeItem?.name ?? 'Home',
+      label: waiting ? labelOf(menu, waiting) : shownArea ? labelOf(menu, shownArea) : drawing ? 'From the chat' : homeItem?.name ?? 'Home',
       renderedAt: waiting ? undefined : drawing ? drawing.renderedAt : !area && homeItem ? Date.parse(homeItem.created_at) : undefined,
       working: areaWorking || !!waiting, problem: areaProblem || (waiting && $areas?.error) || '',
       again: fresh ? showFresh : again && (() => void openArea(again))

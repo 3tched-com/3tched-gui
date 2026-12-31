@@ -121,6 +121,10 @@ export const xfceCatalog = defineCatalog(schema, {
     runCommand: {
       params: z.strictObject({ cmd: z.string(), cwd: z.string().nullable() }),
       description: 'Run a shell command in the Gnoppix TerminalPane.'
+    },
+    stopCommand: {
+      params: z.strictObject({}),
+      description: 'Interrupt the running TerminalPane command, as Ctrl-C does. A second time ends it.'
     }
   }
 });

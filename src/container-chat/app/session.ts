@@ -25,7 +25,7 @@ import { ReceiptError, type Door, type Receipt } from '../door/types';
 import { createContext } from 'svelte';
 import { provisioningFor } from './provisioning';
 import { parseWorkspaceSurfaces, parseCanvasPin, type WorkspaceSurface } from './home';
-import { parseAreas, type Area } from './areas';
+import { parseAreas, parseMenu, type Area, type Menu } from './areas';
 import {
   CONFIRMATIONS_PLUGIN, CONFIRMATIONS_TAG, DECIDE_METHOD, decisionArguments, parseConfirmations,
   type Decision, type Proposal
@@ -223,6 +223,9 @@ export class Session {
   readonly desktopUnavailable = readonly(this.desktopUnavailableBox);
   private workspaceSurfacesBox = writable<WorkspaceSurface[]>([]);
   readonly workspaceSurfaces = readonly(this.workspaceSurfacesBox);
+  private menuBox = writable<Menu | undefined>();
+  /** The site menu from the pinned threetched blob. Undefined until that blob declares one. */
+  readonly menu = readonly(this.menuBox);
   private canvasPinBox = writable<string | undefined>();
   readonly canvasPin = readonly(this.canvasPinBox);
   private invalidateMount() {
@@ -714,6 +717,7 @@ export class Session {
             this.replacePicker(f.schema_hash && f.catalog_hash ? parseSurface(f.value) : 'Unpinned chat picker schema.');
             if (f.schema_hash && f.catalog_hash) {
               this.workspaceSurfacesBox.set(parseWorkspaceSurfaces(f.value));
+              this.menuBox.set(parseMenu(f.value));
               this.desktopSurfaceBox.set(parseDesktopMember(f.value));
               this.sealsSurfaceBox.set(parseSealsSurface(f.value));
               this.livelogSurfaceBox.set(parseLivelogSurface(f.value));

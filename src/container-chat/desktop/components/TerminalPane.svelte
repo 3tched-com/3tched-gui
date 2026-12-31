@@ -50,7 +50,11 @@
       aria-label="Terminal command"
       disabled={props.running}
     />
-    <button type="submit" disabled={props.running}>Run</button>
+    {#if props.running}
+      <button type="button" onclick={() => dispatch('stopCommand', {})}>Stop</button>
+    {:else}
+      <button type="submit">Run</button>
+    {/if}
   </form>
 </div>
 

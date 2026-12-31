@@ -140,7 +140,7 @@
    * Render one area from its sealed surface, in the chat mode already chosen.
    * A second pick replaces the first; only the newest one is worth finishing.
    */
-  export async function renderArea(area: Area): Promise<'drawn' | 'answered' | 'replaced'> {
+  export async function renderArea(area: Area, label: string): Promise<'drawn' | 'answered' | 'replaced'> {
     const pick = ++picks;
     if (running) {
       await chat.stop();
@@ -150,7 +150,7 @@
     sendError = '';
     // The last area's design wishes are not this one's.
     designInstructions.clear();
-    await (running = post(areaRequest(area), area));
+    await (running = post(areaRequest(area, label), area));
     if (drawn) return 'drawn';
     if (disposed || pick !== picks) return 'replaced';
     if (chat.error) throw new Error(chat.error.message || 'The chat request failed.');
