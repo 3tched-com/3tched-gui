@@ -15,8 +15,25 @@ const profile = z.object({ fields: z.object({ chat_canvas_profile: z.object({ de
   evidence: z.object({ profile_sha256: z.string().regex(/^[0-9a-f]{64}$/u) })
 }) }) }) });
 
-// Only Session.run's pinned schema branch calls these. Never expose a purpose
-// body (which may describe operations) to a generated spec or a chat request.
+/** The sealed surfaces the door put in the page, in the same shape as the schema. */
+export function pageSurfaces(): unknown {
+  const text = document.getElementById('workspace-surfaces')?.textContent;
+  if (!text) return;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return;
+  }
+}
+
+/** The canvas profile pin the door put in the page. */
+export function pageCanvasPin(): string | undefined {
+  const pin = document.getElementById('workspace-canvas-pin')?.textContent?.trim();
+  return pin && /^[0-9a-f]{64}$/u.test(pin) ? pin : undefined;
+}
+
+// Session applies these from the page. Never expose a purpose body (which may
+// describe operations) to a generated spec or a chat request.
 export function parseWorkspaceSurfaces(value: unknown): WorkspaceSurface[] {
   const available = new Map<string, WorkspaceSurface | null>();
   for (const raw of surfaces.safeParse(value).data?.fields.ui_surfaces.default ?? []) {

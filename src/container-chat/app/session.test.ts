@@ -114,7 +114,7 @@ it('reconnects after a dropped response body but stops on an invalid gRPC respon
   }
 });
 
-it('subscribes only to the chat schemas after the session starts', async () => {
+it('subscribes only to the chat plugins without schemas after the session starts', async () => {
   const abort = new AbortController();
   const calls: { ids: string[]; includeSchema?: boolean }[] = [];
   const session = new Session({
@@ -133,7 +133,7 @@ it('subscribes only to the chat schemas after the session starts', async () => {
   const stopAreas = session.watchAreas();
   try {
     await vi.waitFor(() => expect(calls.length).toBeGreaterThanOrEqual(1));
-    expect(calls).toEqual([{ ids: ['threetched', 'json_render'], includeSchema: true }]);
+    expect(calls).toEqual([{ ids: ['threetched', 'json_render'], includeSchema: false }]);
   } finally {
     stopAreas();
     abort.abort();

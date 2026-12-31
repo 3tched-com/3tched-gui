@@ -24,7 +24,7 @@ import type { SealedAction } from '../canvas/actions';
 import { ReceiptError, type Door, type Receipt } from '../door/types';
 import { createContext } from 'svelte';
 import { provisioningFor } from './provisioning';
-import { parseWorkspaceSurfaces, parseCanvasPin, type WorkspaceSurface } from './home';
+import { parseWorkspaceSurfaces, parseCanvasPin, pageSurfaces, pageCanvasPin, type WorkspaceSurface } from './home';
 import { parseAreas, parseMenu, type Area, type Menu } from './areas';
 import {
   CONFIRMATIONS_PLUGIN, CONFIRMATIONS_TAG, DECIDE_METHOD, decisionArguments, parseConfirmations,
@@ -53,12 +53,11 @@ export function parseDesktopView(value: unknown): DesktopView | undefined {
 
 /**
  * One browser session against the door (design §3, §4, §5). No polling:
- * - sealed components from `json_render.list_components` load independently of the picker
- *   schema arriving in Subscribe. Neither waits for `fuse.get_catalog`;
- * - the chat session subscribe is only `threetched` and `json_render`. The menu is
- *   the sealed `workspace.menu` surface: the page carries it at first paint, and
- *   the live threetched schema has the last word. Area grants still come from
- *   `json_render.get_generator_context`;
+ * - sealed components from `json_render.list_components` load independently of
+ *   Subscribe. Neither waits for `fuse.get_catalog`;
+ * - the chat session subscribe is only `threetched` and `json_render`, without
+ *   schemas. The page carries the sealed menu, picker and surfaces at first
+ *   paint. Area grants still come from `json_render.get_generator_context`;
  * - logout or any other session end aborts every feed this Session opened.
  */
 
@@ -95,23 +94,6 @@ const desktopHoldReason = {
   off: '', stopping: 'Desktop stopping', ended: 'Desktop session ended',
   removed: 'Desktop access ended', denied: 'Desktop access denied', disconnected: 'Desktop state disconnected'
 } as const;
-
-const COMPONENTS = '3tched.components';
-function recallComponents(): SealedComponent[] | undefined {
-  try {
-    const known = JSON.parse(localStorage.getItem(COMPONENTS) ?? 'null');
-    if (Array.isArray(known) && known.length && known.every(c => typeof c?.name === 'string' && c.props_schema != null)) return known;
-  } catch {
-    // The live list follows.
-  }
-}
-function rememberComponents(components: SealedComponent[]) {
-  try {
-    localStorage.setItem(COMPONENTS, JSON.stringify(components));
-  } catch {
-    // Without storage the next visit waits for the live list.
-  }
-}
 
 function waitForReconnect(attempt: number, signal?: AbortSignal): Promise<void> {
   const delay = Math.min(250 * 2 ** (attempt - 1), 10_000);
@@ -200,20 +182,33 @@ export class Session {
   }
 
   private pickerSchema = '';
+  /** Apply the sealed surfaces the door put in the page. */
+  private applyPageSurfaces(): boolean {
+    const value = pageSurfaces();
+    if (!value) return false;
+    this.applySealedSurfaces(value, 'page');
+    const pin = pageCanvasPin();
+    if (pin) this.canvasPinBox.set(pin);
+    return typeof get(this.surface) !== 'string';
+  }
+
   /** Apply one pinned threetched schema. The same hash is not applied twice. */
   private applyPickerSchema(frame: Frame) {
     if (frame.schema_hash && frame.schema_hash === this.pickerSchema) return;
-    this.pickerSchema = frame.schema_hash ?? '';
-    this.replacePicker(frame.schema_hash && frame.catalog_hash ? parseSurface(frame.value) : 'Unpinned chat picker schema.');
-    if (frame.schema_hash && frame.catalog_hash) {
-      this.workspaceSurfacesBox.set(parseWorkspaceSurfaces(frame.value));
-      this.menuBox.set(parseMenu(frame.value));
-      this.desktopSurfaceBox.set(parseDesktopMember(frame.value));
-      this.sealsSurfaceBox.set(parseSealsSurface(frame.value));
-      this.livelogSurfaceBox.set(parseLivelogSurface(frame.value));
-      this.routingSurfaceBox.set(parseRoutingSurface(frame.value));
-      this.grantSurfaceBox.set(parseGrantSurface(frame.value));
-    }
+    this.applySealedSurfaces(frame.value, frame.schema_hash && frame.catalog_hash ? frame.schema_hash : '');
+  }
+
+  private applySealedSurfaces(value: unknown, pin: string) {
+    this.pickerSchema = pin;
+    this.replacePicker(pin ? parseSurface(value) : 'Unpinned chat picker schema.');
+    if (!pin) return;
+    this.workspaceSurfacesBox.set(parseWorkspaceSurfaces(value));
+    this.menuBox.set(parseMenu(value));
+    this.desktopSurfaceBox.set(parseDesktopMember(value));
+    this.sealsSurfaceBox.set(parseSealsSurface(value));
+    this.livelogSurfaceBox.set(parseLivelogSurface(value));
+    this.routingSurfaceBox.set(parseRoutingSurface(value));
+    this.grantSurfaceBox.set(parseGrantSurface(value));
   }
 
   private replacePicker(value: PickerSurface | string) {
@@ -294,7 +289,9 @@ export class Session {
   constructor(
     private door: Door,
     private subscribeFeed: Subscribe
-  ) {}
+  ) {
+    this.applyPageSurfaces();
+  }
 
   /** End every subscription this session opened. Safe to call more than once. */
   stop(): void {
@@ -655,7 +652,6 @@ export class Session {
       if (current()) {
         // Drawings show with the list. Their buttons follow with the actions.
         if (!get(this.currentCatalog).components) this.currentCatalog.set({ components, actions: [] });
-        rememberComponents(components);
       }
       const actionReceipt = await this.call('json_render', 'list_actions', {}, signal).catch(() => undefined);
       const declared = actionReceipt?.outcome === 'completed' && !actionReceipt.error ? inner(actionReceipt).actions : undefined;
@@ -703,8 +699,7 @@ export class Session {
     let retries = 0;
     let failure: string | undefined;
     let canvasSchema = '';
-    let received = false;
-    const waiting = () => this.surface.set('Still waiting for the sealed chat picker schema…');
+    const waiting = () => this.surface.set('Still waiting for the sealed chat picker…');
     let deadline = setTimeout(waiting, 60_000);
     const stop = () => {
       clearTimeout(deadline);
@@ -720,18 +715,14 @@ export class Session {
     this.reducer.reset();
     this.catalogHash = '';
     this.invalidateMount();
-    // The sealed components are public and change only with a release. The last
-    // known list draws the page at once; it carries no actions until the live one is here.
-    const known = recallComponents();
-    this.currentCatalog.set(known ? { components: known, actions: [] } : {});
+    let received = this.applyPageSurfaces();
     while (!signal?.aborted) {
       void refreshCatalog();
       let resealed = false;
       try {
-        // Chat needs the picker and canvas schemas. The menu is already on the
-        // page, and the live picker schema updates it, so this stream does not
-        // list every plugin.
-        for await (const f of this.subscribeFeed(Session.chatPlugins, signal, [], true)) {
+        // Chat watches the picker and canvas plugins. The page already carries
+        // the sealed surfaces, so this stream does not ask for schemas.
+        for await (const f of this.subscribeFeed(Session.chatPlugins, signal, [], false)) {
           if (signal?.aborted) break;
           // A partial initial snapshot is not evidence that the stream recovered.
           if (f.kind === 'heartbeat' || f.kind === 'update') retries = 0;
@@ -758,7 +749,7 @@ export class Session {
           } else if (f.kind === 'heartbeat' && !received) {
             clearTimeout(deadline);
             received = true;
-            this.surface.set('Chat picker not published. Check the sealed threetched schema and renderer picker read access.');
+            this.surface.set('Chat picker not published. Check the sealed threetched surfaces and renderer picker read access.');
           }
           this.applyFrame(f);
         }
@@ -785,9 +776,9 @@ export class Session {
       for (const listener of this.listeners) listener(empty);
       this.pickerSchema = '';
       canvasSchema = '';
-      received = false;
       this.replacePicker(resealed ? 'Refreshing the sealed chat picker…' :
         `Reconnecting the chat picker (${retries}/${MAX_RECONNECTS})…`);
+      received = this.applyPageSurfaces();
       if (!resealed) await waitForReconnect(retries, signal);
       if (signal?.aborted) break;
       deadline = setTimeout(waiting, 60_000);

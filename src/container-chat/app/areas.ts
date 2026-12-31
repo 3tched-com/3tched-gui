@@ -117,28 +117,15 @@ export function labelOf(menu: Menu, area: string): string {
 /** Places the page itself serves. They open without a sealed area. */
 export const HOST_PLACES: readonly string[] = ['chat', 'gallery', 'seals', 'livelog', 'grants', 'routing', 'browser.desktop'];
 
-const REMEMBERED = '3tched.areas';
-const remembered = z.object({ areas: z.array(row), places: z.array(identifier) });
-export type Remembered = z.infer<typeof remembered>;
+export type Remembered = { areas: Area[]; places: string[] };
 
 /**
- * What the menu shows until the live list arrives: what this browser was last
- * offered here, and on a first visit everything in the menu. The live list
- * replaces it, and opening an area is always checked against current grants.
+ * What the menu shows until the live list arrives: everything in the menu.
+ * The live list replaces it, and opening an area is always checked against
+ * current grants. Nothing from a previous visit is kept.
  */
 export function recallAreas(menu: Menu): Remembered {
-  try {
-    return remembered.parse(JSON.parse(localStorage.getItem(REMEMBERED) ?? ''));
-  } catch {
-    return { areas: [], places: menu.flatMap(section => section.items.map(item => item.area)) };
-  }
-}
-export function rememberAreas(areas: Area[], places: string[]) {
-  try {
-    localStorage.setItem(REMEMBERED, JSON.stringify({ areas, places }));
-  } catch {
-    // Without storage the next visit starts from everything in the menu.
-  }
+  return { areas: [], places: menu.flatMap(section => section.items.map(item => item.area)) };
 }
 
 export type MenuItem = { id: string; label: string; icon: IconName; hint?: string };

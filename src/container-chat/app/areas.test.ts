@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { areaRequest, labelOf, menuOf, pageMenu, parseAreas, parseMenu, recallAreas, rememberAreas, suggestionsFor, type Menu } from './areas';
+import { areaRequest, labelOf, menuOf, pageMenu, parseAreas, parseMenu, recallAreas, suggestionsFor, type Menu } from './areas';
 
 const surface = (name: string, reads: string[] = [`${name}.read`], schema = `system.${name}`) =>
   ({ name, schema, goal: `See ${name}`, structure: ['a part'], reads });
@@ -51,14 +51,7 @@ it('names the sealed surface exactly and suggests only what can be read', () => 
   expect(suggestionsFor(parseAreas({ surfaces: [surface('overview', [])] }))).toHaveLength(1);
 });
 
-it('has a full menu on a first visit and what was last offered after that', () => {
-  localStorage.clear();
-  const first = recallAreas(menu);
-  expect(first.areas).toEqual([]);
-  expect(first.places).toEqual(['overview', 'brand.new', 'state']);
-  const areas = parseAreas({ surfaces: [surface('overview')] });
-  rememberAreas(areas, ['chat', 'overview']);
-  expect(recallAreas(menu)).toEqual({ areas, places: ['chat', 'overview'] });
-  localStorage.setItem('3tched.areas', '{');
-  expect(recallAreas(menu)).toEqual(first);
+it('starts from everything in the menu and keeps nothing from a previous visit', () => {
+  localStorage.setItem('3tched.areas', JSON.stringify({ areas: [], places: ['chat'] }));
+  expect(recallAreas(menu)).toEqual({ areas: [], places: ['overview', 'brand.new', 'state'] });
 });

@@ -98,7 +98,7 @@
   import ChatPanel from '../app/ChatPanel.svelte';
   import { onDestroy, tick, untrack } from 'svelte';
   import { areaOf, galleryFor, readAreas, readHome, setGallery, type Candidate, type Gallery } from '../app/gallery';
-  import { HOST_PLACES, labelOf, menuOf, pageMenu, recallAreas, rememberAreas, setAreaMenu, setAreaStatus, suggestionsFor, type Area } from '../app/areas';
+  import { HOST_PLACES, labelOf, menuOf, pageMenu, recallAreas, setAreaMenu, setAreaStatus, suggestionsFor, type Area } from '../app/areas';
   import { comicComponents } from '../canvas/registry';
   import { withComicComponents } from '../catalog/comic-components';
   import ChatDock, { type DockSize } from './ChatDock.svelte';
@@ -184,7 +184,7 @@
   let galleryRevision = $state(0);
   let saveStatus = $state.raw<{ gallery: Gallery; message: string; error?: boolean }>();
   const workspaceSurfaces = $derived(session?.workspaceSurfaces);
-  // The menu is a sealed surface. The page comes with it, and the live schema has the last word.
+  // The menu is a sealed surface. The page comes with it, and the page surfaces have the last word.
   const sealedMenu = $derived(session?.menu);
   const paintedMenu = pageMenu();
   const menu = $derived($sealedMenu ?? paintedMenu);
@@ -541,7 +541,7 @@
   // The menu is there from the first paint and never waits for a live call.
   const recalled = recallAreas(paintedMenu);
   const live = $derived($areas?.areas);
-  // Which of the page's own places are open here is known with the first schema.
+  // Which of the page's own places are open here is known with the page surfaces.
   const settled = $derived(!!$workspaceSurfaces?.length);
   // Every sealed surface this caller can open. One that declares reads and is
   // granted none of them would open onto nothing, so it is not offered.
@@ -562,9 +562,6 @@
     return items;
   });
   const sections = $derived(menuOf(menu, places));
-  $effect(() => {
-    if (live && settled) rememberAreas(live, [...places.keys()]);
-  });
 
   /** How to open a menu item, once the page has what that takes. */
   function opener(id: string): (() => void) | undefined {
