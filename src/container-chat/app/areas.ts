@@ -5,7 +5,8 @@ import type { IconName } from '../shell/icons';
 const identifier = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/u);
 const row = z.object({
   name: identifier, schema: identifier, goal: z.string().trim().min(1),
-  reads: z.array(identifier), forms: z.array(identifier).default([])
+  reads: z.array(identifier),
+  forms: z.array(z.object({ method: identifier, fields: z.array(z.string()) })).default([])
 });
 
 /** One sealed surface this caller can open. `reads` and `forms` hold only the methods its grants allow. */
@@ -103,7 +104,10 @@ export function menuOf(available: { id: string; hint?: string }[]): MenuSection[
 export function areaRequest(area: Area): string {
   const { label } = lookOf(area.name);
   const ask = `Render the ${label} area: ${area.name} (${area.schema}). Read its live data first and show only what those reads return. ` +
-    'Say plainly what could not be read. Do not change anything.';
+    'Say plainly what could not be read. Do not change anything.' +
+    (area.forms.length
+      ? ` Below the live data draw this area's form from its form methods: ${area.forms.map(form => form.method).join(', ')}. Leave submitting to me.`
+      : '');
   return area.name === 'quickstart'
     ? `${ask} Every suggestion must be a request I can type here or a link to an area.`
     : ask;
