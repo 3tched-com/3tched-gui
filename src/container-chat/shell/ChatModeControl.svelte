@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Busy from './Busy.svelte';
   import { CHAT_MODES, type ChatMode } from '../../chat/chat-mode';
   import { getDesktopSession } from '../app/session';
 
@@ -58,7 +59,7 @@
       </label>
     {/each}
   </div>
-  <span role="status">{note || (!$context ? contextError || 'Reading current chat mode…' : '')}</span>
+  {#if !note && !$context && !contextError}<Busy label="Reading the chat mode" />{:else}<span role="status">{note || contextError}</span>{/if}
   {#if !$context && contextError}<button type="button" onclick={() => { note = ''; reload++; }}>Read current mode again</button>{/if}
 </fieldset>
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Busy from './Busy.svelte';
   import { onMount } from 'svelte';
   import type { Spec } from '@json-render/svelte';
   import type { BaseComponentProps } from '@json-render/svelte';
@@ -128,7 +129,7 @@
           {:else if previews[item.candidate_id]?.error}
             <p role="alert">{previews[item.candidate_id].error}</p>
           {:else}
-            <p role="status">Loading preview…</p>
+            <Busy label="Loading preview" />
           {/if}
         </div>
         {#if reviewed?.candidate_id === item.candidate_id}
@@ -187,7 +188,7 @@
           {:else if previews[item.entry_id]?.error}
             <p role="alert">{previews[item.entry_id].error}</p>
           {:else}
-            <p role="status">Loading preview…</p>
+            <Busy label="Loading preview" />
           {/if}
         </div>
       </article>
@@ -197,7 +198,7 @@
   {/if}
   {#if before}<button type="button" disabled={busy} onclick={() => void run(() => load(before))}>Load older</button>{/if}
   {#if error}<p role="alert">{error}</p>{/if}
-  <p role="status">{busy ? 'Working…' : status}</p>
+  {#if busy}<Busy label="Working" />{:else}<p role="status">{status}</p>{/if}
 </section>
 
 <style>

@@ -31,8 +31,8 @@
   import { doorChatTransport } from '../../chat/door-chat-http';
   import type { ChatMode } from '../../chat/chat-mode';
   import { setDesktopSession, type Session } from './session';
-  import { areaRequest, lookOf, setSuggestions, type Area } from './areas';
-  import Icon from '../shell/Icon.svelte';
+  import { areaRequest, setSuggestions, type Area } from './areas';
+  import Busy from '../shell/Busy.svelte';
   import { stateFrame, statusLabel, turnMeta, turnStatus } from './render-stream';
 
   let { session, onview, oncomplete, ondiscard, currentCanvas, suggestions = [] }: {
@@ -51,8 +51,8 @@
   let drawn = false;
   let running: Promise<void> | undefined;
   let picks = 0;
-  // A menu pick shows in the conversation as its area, not as the request it sent.
-  const areaRequests = new Map<string, ReturnType<typeof lookOf>>();
+  // A menu pick opens a page; the conversation only shows it when it has something to say.
+  const areaRequests = new Set<string>();
   let disposed = false;
   const designInstructions = new Set<string>();
   let submitted = '';
@@ -96,6 +96,11 @@
   const busy = $derived(!!$active || chat.status === 'submitted' || chat.status === 'streaming');
   const latest = $derived(chat.messages.at(-1));
   const meta = $derived(latest?.role === 'assistant' ? turnMeta(latest.metadata) : null);
+  const picked = (m?: { role: string; parts: Parameters<typeof getTextFromParts>[0] }) => m?.role === 'user' && areaRequests.has(getTextFromParts(m.parts));
+  const picking = $derived(picked(chat.messages.findLast(m => m.role === 'user')));
+  /** The messages of picks: the request itself, and an answer that is the drawing. */
+  const quiet = $derived(new Set(chat.messages.filter((m, i) => picked(m) ||
+    (m.role === 'assistant' && picked(chat.messages[i - 1]) && (busy && m === latest || m.parts.some(part => part.type === 'data-spec')))).map(m => m.id)));
   const phase = $derived(turnStatus(chat.status, meta, chat.error));
   $effect(() => {
     const message = latest;
@@ -114,7 +119,7 @@
         turnMode = mode;
         turnArea = area?.name;
         submitted = message;
-        if (area) areaRequests.set(message, lookOf(area.name));
+        if (area) areaRequests.add(message);
         else if (text.trim() === message) text = '';
         await chat.sendMessage({ text: message });
       });
@@ -161,12 +166,9 @@
     <ol class="msgs" role="log" aria-live="polite" aria-label="Conversation">
       {#each chat.messages as m (m.id)}
         {@const prose = getTextFromParts(m.parts)}
-        {@const picked = m.role === 'user' ? areaRequests.get(prose) : undefined}
         {@const turn = m.role === 'assistant' ? turnMeta(m.metadata)?.rate : undefined}
-        <li class={m.role}>
-          {#if picked}
-            <p class="bubble pick"><Icon name={picked.icon} /> {picked.label}</p>
-          {:else if m.role === 'user' && m.parts[0]?.type === 'text' && m.parts[1]?.type === 'text'}
+        <li class={m.role} hidden={quiet.has(m.id)}>
+          {#if m.role === 'user' && m.parts[0]?.type === 'text' && m.parts[1]?.type === 'text'}
             <div class="bubble">
               {m.parts[0].text}
               <details><summary>{m.parts[1].text.split(' (')[0]}</summary><pre>{m.parts[1].text}</pre></details>
@@ -189,7 +191,11 @@
     <JsonUIProvider>
       <Renderer {registry} spec={{ root: 'suggestions', elements: { suggestions: { type: 'ChatSuggestions', props: {} } } }} />
     </JsonUIProvider>
-    {#if phase}<p class="display busy" role="status">{statusLabel(phase, meta?.model)}</p>{/if}
+    {#if phase === 'starting' || phase === 'generating'}
+      {#if !picking}<p class="busy"><Busy label="Answering" /></p>{/if}
+    {:else if phase && !(latest && quiet.has(latest.id))}
+      <p class="display busy" role="status">{statusLabel(phase, meta?.model)}</p>
+    {/if}
     {#if sendError || chat.error}
       <p class="err" role="alert">{sendError || chat.error?.message || 'The chat request failed.'}</p>
     {/if}
@@ -213,7 +219,7 @@
   .bubble { margin: 0; max-width: min(85%, 68ch); padding: 0.6rem 0.75rem; border: 3px solid var(--ink); font-weight: 700; line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; }
   .assistant .bubble { background: var(--paper); border-radius: 14px 14px 14px 2px; box-shadow: 3px 3px 0 var(--ink); }
   .user .bubble { background: var(--pop-yellow); border-radius: 14px 14px 2px 14px; box-shadow: -3px 3px 0 var(--ink); }
-  .pick { display: inline-flex; align-items: center; gap: .4rem; }
+  .msgs li[hidden] { display: none; }
   .busy { margin: 0 0.75rem 0.4rem; }
   .err { margin: 0 0.75rem 0.4rem; color: var(--pop-red); font-weight: 700; }
   summary { cursor: pointer; font-weight: normal; }

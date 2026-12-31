@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Busy from './Busy.svelte';
   import { onMount } from 'svelte';
   import { getDesktopSession } from '../app/session';
   import {
@@ -73,7 +74,7 @@
   <h2>Players on this desktop</h2>
   <p class="scope">Local Linux desktop</p>
   {#if !loaded}
-    <p>Checking players…</p>
+    <Busy label="Checking players" />
   {:else if error}
     <p role="alert">{error}</p>
   {:else if !choices.length}

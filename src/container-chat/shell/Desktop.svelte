@@ -97,12 +97,13 @@
   import Canvas from '../canvas/Canvas.svelte';
   import ChatPanel from '../app/ChatPanel.svelte';
   import { onDestroy, tick, untrack } from 'svelte';
-  import { areaOf, galleryFor, readArea, readHome, setGallery, type Candidate, type Gallery } from '../app/gallery';
+  import { areaOf, galleryFor, readAreas, readHome, setGallery, type Candidate, type Gallery } from '../app/gallery';
   import { HOST_PLACES, lookOf, menuOf, recallAreas, rememberAreas, setAreaMenu, setAreaStatus, suggestionsFor, type Area } from '../app/areas';
   import { comicComponents } from '../canvas/registry';
   import { withComicComponents } from '../catalog/comic-components';
   import ChatDock, { type DockSize } from './ChatDock.svelte';
   import TopBar from './TopBar.svelte';
+  import Busy from './Busy.svelte';
   import { builtInSkeleton, splitSpec, type Slot } from './skeleton';
   import type { Session } from '../app/session';
   import type { ChatMode } from '../../chat/chat-mode';
@@ -113,7 +114,7 @@
   // Only the host can supply a desktop attachment. A drawing cannot request
   // one by naming a component, and no replaced item stays mounted.
   const desktopFrame = Symbol('DesktopFrame');
-  type Drawing = { spec: Spec; mode?: ChatMode; messageId?: string; complete?: boolean; area?: string; renderedAt?: number };
+  type Drawing = { spec: Spec; mode?: ChatMode; messageId?: string; complete?: boolean; area?: string; renderedAt?: number; recalled?: boolean };
   let desktopOpen = $state(false);
   let page: HTMLDivElement;
   let actualSize = $state(false);
@@ -129,7 +130,18 @@
     }
   }
   let newUi = $state(false);
-  let drawing = $state.raw<Drawing>();
+  // What this tab showed last is back with the first paint after a reload. It
+  // stays in the tab, and runs nothing: the saved drawing takes its place.
+  const LAST_PAGE = '3tched.page';
+  function recallPage(): Drawing | undefined {
+    try {
+      const { spec, mode, area, renderedAt } = JSON.parse(sessionStorage.getItem(LAST_PAGE) ?? '') as Drawing;
+      if (Object.hasOwn(spec.elements, spec.root)) return { spec, mode, area, renderedAt, recalled: true };
+    } catch {
+      return;
+    }
+  }
+  let drawing = $state.raw<Drawing | undefined>(recallPage());
   // The area picked last, until something else takes the canvas.
   let area = $state.raw<Area>();
   let areaWorking = $state(false);
@@ -138,6 +150,9 @@
   // Something picked before the page could open it. It opens as soon as it can.
   let waiting = $state<string>();
   const lastRenders = new Map<string, Drawing>();
+  // Whether someone typed into what is shown, and the newer render that waits because of it.
+  let edited = false;
+  let fresh = $state.raw<Drawing>();
   // The newest saved drawing: undefined until it is read, null when there is none.
   let homeItem = $state.raw<Candidate | null>();
   const restored = $derived.by(() => {
@@ -149,6 +164,20 @@
     }
   });
   const spec = $derived(desktopOpen ? undefined : drawing?.spec ?? (area ? undefined : restored));
+  $effect(() => {
+    // Another area's page stays until its own saved drawing is read below.
+    if (drawing?.recalled && restored && homeItem && (drawing.area === undefined || drawing.area === areaOf(homeItem))) drawing = undefined;
+  });
+  $effect(() => {
+    const page: Drawing | undefined = drawing ? (drawing.complete ? drawing : undefined)
+      : restored && homeItem ? { spec: restored, area: areaOf(homeItem), renderedAt: Date.parse(homeItem.created_at) } : undefined;
+    if (!page) return;
+    try {
+      sessionStorage.setItem(LAST_PAGE, JSON.stringify(page));
+    } catch {
+      // The next reload waits for the saved drawing.
+    }
+  });
   const context = $derived(session?.context);
   const forma = $derived(drawing?.mode !== undefined && drawing.mode !== 'ui_render' && drawing.mode === $context?.mode);
   // Gallery mutations happen once on a completed render, never on a partial patch.
@@ -217,7 +246,8 @@
     pendingTurn = previous = undefined;
     area = waiting = undefined;
     areaPick++;
-    areaWorking = false;
+    areaWorking = edited = false;
+    fresh = undefined;
     drawing = item;
     toolsOpen = pickerOpen = false;
     void tick().then(() => content?.focus());
@@ -238,34 +268,44 @@
     area = picked;
     areaProblem = '';
     areaWorking = true;
+    edited = false;
+    fresh = undefined;
     drawing = lastRenders.get(picked.name);
-    if (!drawing) void showLastRender(picked, pick);
     void tick().then(() => content?.focus({ preventScroll: true }));
     try {
       const outcome = await composer?.renderArea(picked);
       if (pick === areaPick && outcome === 'answered') {
-        areaProblem = 'No drawing came back this time. The answer is in the chat.';
+        areaProblem = `${lookOf(picked.name).label} did not load. The answer is in the chat.`;
         chatSize = 'normal';
       }
     } catch (reason) {
-      if (pick === areaPick) areaProblem = reason instanceof Error ? reason.message : 'The area could not be rendered.';
+      if (pick === areaPick) areaProblem = reason instanceof Error ? reason.message : `${lookOf(picked.name).label} did not load.`;
     } finally {
       if (pick === areaPick) areaWorking = false;
     }
   }
 
-  async function showLastRender(picked: Area, pick: number) {
-    if (!gallery) return;
-    const saved = await readArea(gallery, picked.name, lookOf(picked.name).label).catch(() => undefined);
-    if (!saved || !$canvasPin || lastRenders.has(picked.name)) return;
-    try {
-      const last: Drawing = {
-        spec: admittedHome(saved, $canvasPin, canPreview), area: picked.name, complete: true, renderedAt: Date.parse(saved.created_at)
-      };
-      lastRenders.set(picked.name, last);
-      if (pick === areaPick && !drawing) drawing = last;
-    } catch {
-      // A drawing this canvas can no longer show is not a last render.
+  // Every area's last render is fetched while the page is idle, so a pick shows it at once.
+  $effect(() => {
+    const from = galleryApi;
+    const pin = $canvasPin;
+    const known = live;
+    if (!from || !pin || !known || homeRead === 'reading') return;
+    const controller = new AbortController();
+    untrack(() => void keepLastRenders(from, pin, known, controller.signal).catch(() => {}));
+    return () => controller.abort();
+  });
+  async function keepLastRenders(from: Gallery, pin: NonNullable<typeof $canvasPin>, known: Area[], signal: AbortSignal) {
+    const missing = known.filter(({ name }) => !lastRenders.has(name)).map(({ name }) => ({ id: name, label: lookOf(name).label }));
+    for await (const [name, saved] of readAreas(from, missing, () => area?.name ?? drawing?.area, signal)) {
+      if (lastRenders.has(name)) continue;
+      try {
+        const last: Drawing = { spec: admittedHome(saved, pin, canPreview), area: name, complete: true, renderedAt: Date.parse(saved.created_at) };
+        lastRenders.set(name, last);
+        if (drawing ? drawing.recalled && drawing.area === name : area?.name === name) drawing = last;
+      } catch {
+        // A drawing this canvas can no longer show is not a last render.
+      }
     }
   }
   function discardPreview(messageId: string) {
@@ -293,6 +333,12 @@
       if (turn.complete) previous = undefined;
       else if (turn.messageId !== drawing?.messageId) previous = drawing;
       if (turn.area === undefined) area = undefined;
+      // A fresh render never takes away a form someone is filling in.
+      if (edited && turn.area !== undefined && turn.area === drawing?.area) {
+        fresh = turn;
+        return;
+      }
+      edited = false;
       drawing = turn;
       if (desktopOpen) newUi = true;
       else toolsOpen = pickerOpen = false;
@@ -554,12 +600,17 @@
   setAreaStatus(() => {
     const again = openable.find(item => item.name === shownArea);
     return {
-      label: waiting ? lookOf(waiting).label : shownArea ? lookOf(shownArea).label : drawing ? 'Drawing from the chat' : `Last render${homeItem ? `: ${homeItem.name}` : ''}`,
+      label: waiting ? lookOf(waiting).label : shownArea ? lookOf(shownArea).label : drawing ? 'From the chat' : homeItem?.name ?? 'Home',
       renderedAt: waiting ? undefined : drawing ? drawing.renderedAt : !area && homeItem ? Date.parse(homeItem.created_at) : undefined,
       working: areaWorking || !!waiting, problem: areaProblem || (waiting && $areas?.error) || '',
-      again: again && (() => void openArea(again))
+      again: fresh ? showFresh : again && (() => void openArea(again))
     };
   });
+  function showFresh() {
+    drawing = fresh;
+    fresh = undefined;
+    edited = false;
+  }
   const suggestions = $derived(suggestionsFor(openable));
 
   // Someone with nothing rendered yet gets the quick start, rendered like
@@ -604,7 +655,7 @@
       </JsonUIProvider>
     {/if}
   </div>
-  <main class="canvas" aria-label="Workspace" bind:this={content} tabindex="-1">
+  <main class="canvas" aria-label="Workspace" bind:this={content} tabindex="-1" oninput={() => { edited = true; }}>
     {#key desktopOpen ? desktopFrame : drawing?.messageId ?? drawing ?? restored}
       <div class="background-frame" class:generated={!desktopOpen}>
         {#if desktopOpen}
@@ -617,23 +668,21 @@
           <svelte:boundary>
             <Canvas spec={views.canvas} {components} {feeds} {forma} actions={$catalog?.actions}
               label={drawing ? 'Canvas' : 'Last drawing'} navigation={workspace.navigation}
-              invokePlugin={session && drawing?.complete ? session.call.bind(session) : undefined} />
+              invokePlugin={session && (!drawing || drawing.complete) ? session.call.bind(session) : undefined} />
             {#snippet failed()}<p role="alert">The drawing could not be displayed.</p>{/snippet}
           </svelte:boundary>
         {:else if $catalog?.error}
-          <p class="panel" role="alert">Canvas and gallery unavailable: {$catalog.error}</p>
-        {:else if drawing}
-          <p class="panel" role="status">Loading the sealed catalog for the canvas…</p>
-        {:else if waiting}
-          <p class="panel waiting" role="status">Opening {lookOf(waiting).label}…</p>
+          <p class="panel" role="alert">This page could not load its building blocks. Reload it to try again. ({$catalog.error})</p>
+        {:else if drawing || waiting || (area && areaWorking)}
+          <Busy center />
         {:else if area}
-          <p class="panel waiting" role="status">{areaWorking ? `Rendering ${lookOf(area.name).label} from live data…` : areaProblem}</p>
+          <p class="panel waiting" role="status">{areaProblem}</p>
         {:else if homeRead === 'failed' || (homeItem && $canvasPin && components?.length)}
-          <p class="panel waiting" role="status">Your last render could not be shown. Pick any area above to render it now.</p>
+          <p class="panel waiting" role="status">Your last page could not be shown. Pick any area above.</p>
         {:else if session && homeItem !== null}
-          <p class="panel waiting" role="status">Loading your last render…</p>
+          <Busy center />
         {:else if session}
-          <p class="panel waiting" role="status">Nothing rendered yet. Pick any area above.</p>
+          <p class="panel waiting" role="status">Nothing here yet. Pick any area above.</p>
         {/if}
       </div>
     {/key}
@@ -741,9 +790,9 @@
               {/key}
             </div>
           {:else if $catalog?.error}
-            <p role="alert">Canvas and gallery unavailable: {$catalog.error}</p>
+            <p role="alert">The gallery could not load: {$catalog.error}</p>
           {:else}
-            <p role="status">Loading the sealed catalog for canvas and gallery…</p>
+            <Busy />
           {/if}
         </div>
       {/if}

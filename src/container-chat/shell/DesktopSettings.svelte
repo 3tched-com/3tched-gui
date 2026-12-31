@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Busy from './Busy.svelte';
   import { onMount } from 'svelte';
   import type { DesktopMode, DesktopPhase, DesktopView } from '../app/session';
   import { getDesktopSession } from '../app/session';
@@ -109,7 +110,7 @@
   {#if committed}
     <p>Desired mode: {committed.mode === 'off' ? 'Off (no graphics)' : 'On demand'}. Actual phase: {phases[committed.phase]}. Revision {committed.revision}.</p>
     {#if $configure === undefined}
-      <p role="status">Checking whether desktop settings are granted…</p>
+      <Busy label="Checking desktop settings" />
     {:else}
       <form onsubmit={(event) => { event.preventDefault(); void submit(selected); }}>
         <fieldset disabled={!$configure || busy || !!liveWarning}>
@@ -136,7 +137,7 @@
   {:else if $unavailable}
     <p class="note">Desktop state is unavailable.</p>
   {:else}
-    <p class="note">Reading the desktop state…</p>
+    <Busy label="Reading the desktop state" />
   {/if}
   <!-- The settings only persist what is already true: the view opens from the
        link, so these stay usable with no record at all. -->

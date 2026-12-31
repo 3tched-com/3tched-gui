@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Busy from './Busy.svelte';
   import { onMount } from 'svelte';
   import { getRoutingReader, type RoutingPage, type TagPolicy } from './routing';
 
@@ -89,7 +90,7 @@
   {:else if source.loaded && source.items.length === 0}
     <p class="routing-empty" role="status">{empty}</p>
   {:else if !source.loaded}
-    <p class="routing-loading" role="status">Reading…</p>
+    <Busy label="Reading" />
   {/if}
 {/snippet}
 
@@ -102,7 +103,7 @@
 <section class="routing" aria-label="Schema routing">
   <header class="routing-header">
     <h2>Schema routing</h2>
-    <button class="routing-refresh" type="button" onclick={load} disabled={loading || !reader}>{loading ? 'Reading…' : 'Refresh'}</button>
+    <button class="routing-refresh" type="button" onclick={load} disabled={loading || !reader}>Refresh</button>
   </header>
   {#if !reader}
     <p class="routing-disconnected" role="status">Not connected yet.</p>

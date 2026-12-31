@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Busy from './Busy.svelte';
   import { onMount } from 'svelte';
   import { getDesktopSession } from '../app/session';
   import { assignments, confirmed, readGrants, type Change, type GrantView } from './grants';
@@ -58,7 +59,7 @@
     <h2 id="grants-title">Grants & capabilities</h2>
     <button type="button" disabled={busy} onclick={() => load()}>Refresh grants</button>
   </header>
-  <p role="status">{busy ? 'Reading the current grant state…' : notice}</p>
+  {#if busy}<Busy label="Reading the current grants" />{:else}<p role="status">{notice}</p>{/if}
   {#if data}
     <label>Identity or group
       <select bind:value={selected} disabled={busy || !!pending} onchange={() => { limit = 30; notice = ''; }}>

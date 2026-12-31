@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Busy from './Busy.svelte';
   import { onMount } from 'svelte';
   import { getDesktopSession } from '../app/session';
   import { ACCESS_LABELS, canDisable, type NativeAccess } from './nativeAccess';
@@ -55,7 +56,7 @@
     {/if}
     <button type="button" disabled={busy || !canDisable(access)} onclick={() => void disable()}>Turn off native app access</button>
   {:else if !error}
-    <p>Checking native app access…</p>
+    <Busy label="Checking native app access" />
   {/if}
   {#if error}<p role="alert">{error}</p>{/if}
   {#if status}<p role="status">{status}</p>{/if}
