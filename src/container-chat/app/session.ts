@@ -700,7 +700,12 @@ export class Session {
     let failure: string | undefined;
     let canvasSchema = '';
     const waiting = () => this.surface.set('Still waiting for the sealed chat picker…');
-    let deadline = setTimeout(waiting, 60_000);
+    let deadline: ReturnType<typeof setTimeout> | undefined;
+    let received = false;
+    const armWaiting = () => {
+      clearTimeout(deadline);
+      deadline = received ? undefined : setTimeout(waiting, 60_000);
+    };
     const stop = () => {
       clearTimeout(deadline);
       this.status = 'stopped';
@@ -715,7 +720,8 @@ export class Session {
     this.reducer.reset();
     this.catalogHash = '';
     this.invalidateMount();
-    let received = this.applyPageSurfaces();
+    received = this.applyPageSurfaces();
+    armWaiting();
     while (!signal?.aborted) {
       void refreshCatalog();
       let resealed = false;
@@ -743,12 +749,12 @@ export class Session {
             canvasSchema = f.schema_hash ?? '';
           }
           if (f.plugin_id === 'threetched' && f.schema) {
-            clearTimeout(deadline);
             received = true;
+            clearTimeout(deadline);
             this.applyPickerSchema(f);
           } else if (f.kind === 'heartbeat' && !received) {
-            clearTimeout(deadline);
             received = true;
+            clearTimeout(deadline);
             this.surface.set('Chat picker not published. Check the sealed threetched surfaces and renderer picker read access.');
           }
           this.applyFrame(f);
@@ -781,7 +787,7 @@ export class Session {
       received = this.applyPageSurfaces();
       if (!resealed) await waitForReconnect(retries, signal);
       if (signal?.aborted) break;
-      deadline = setTimeout(waiting, 60_000);
+      armWaiting();
     }
     signal?.removeEventListener('abort', stop);
     outer?.removeEventListener('abort', halt);
