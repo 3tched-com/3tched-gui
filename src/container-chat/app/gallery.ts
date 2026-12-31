@@ -1,6 +1,5 @@
 import type { Spec } from '@json-render/svelte';
 import { createContext } from 'svelte';
-import { compile } from 'svelte/compiler';
 import type { SealedComponent } from '../catalog/sealed-catalog';
 import { candidateTitle } from '../../chat/ui-gallery';
 import type { Session } from './session';
@@ -26,7 +25,8 @@ function nameOf(spec: Spec) {
 
 // Only the application template is compiled. Model text is JSON string data,
 // never Svelte markup. Neither saving nor previewing evaluates stored code.
-function artifacts(spec: Spec) {
+// The compiler stays off the first paint: the menu does not save a drawing.
+async function artifacts(spec: Spec) {
   const data = JSON.stringify(JSON.stringify(spec)).replace(/[<\u007f-\u009f\u2028\u2029]/gu,
     ch => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`);
   const svelte_source = `<script>
@@ -35,6 +35,7 @@ function artifacts(spec: Spec) {
   const spec = JSON.parse(${data});
 </script>
 <JsonUIProvider initialState={{ plugins: feeds }}><Renderer {spec} {registry} /></JsonUIProvider>`;
+  const { compile } = await import('svelte/compiler');
   const output = compile(svelte_source, { filename: 'Candidate.svelte', generate: 'client' });
   // Gallery text accepts LF but not the compiler's indentation tabs.
   return { svelte_source, compiled_output: output.js.code.replaceAll('\t', '  ').trim() };
@@ -141,7 +142,7 @@ export function galleryFor(session: Session): Gallery {
     async saveCandidate(spec: Spec, area) {
       const name = area ? candidateTitle(area.label) : nameOf(spec);
       const { candidate } = await call<{ candidate: Candidate }>('save_candidate', {
-        name, description: area ? `Rendered from the ${area.id} surface.` : '', spec, ...artifacts(spec)
+        name, description: area ? `Rendered from the ${area.id} surface.` : '', spec, ...await artifacts(spec)
       });
       if (!candidate?.candidate_id || !candidate.content_hash || candidate.name !== name) {
         throw new Error('Save not confirmed. Refresh Candidates before trying again.');
