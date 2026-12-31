@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Busy from './Busy.svelte';
   import { onMount } from 'svelte';
   import { getDesktopSession } from '../app/session';
   import type { SealComment, SealedRun, SealSignature } from './seals';
@@ -102,7 +103,7 @@
 <section class="seals" aria-label="Seals">
   <header>
     <h2>Seals</h2>
-    <button type="button" onclick={load} disabled={loading || !session}>{loading ? 'Reading…' : 'Refresh'}</button>
+    <button type="button" onclick={load} disabled={loading || !session}>Refresh</button>
   </header>
   <p class="note">Agents' final reports and their tool calls, as sealed on the Snowball ledger. Signed entries carry the sealing identity's perspective key.</p>
   {#if !session}
@@ -112,7 +113,7 @@
   {:else if loaded && runs.length === 0}
     <p role="status">No sealed reports yet.</p>
   {:else if !loaded}
-    <p role="status">Reading the ledger…</p>
+    <Busy label="Reading the ledger" center />
   {/if}
   {#each runs as run (run.run_id)}
     <article class="run">

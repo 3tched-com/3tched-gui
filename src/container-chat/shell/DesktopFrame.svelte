@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Busy from './Busy.svelte';
   import { onMount } from 'svelte';
   import { watchPainting } from './painting';
   import { JsonUIProvider, Renderer, type BaseComponentProps, type Spec } from '@json-render/svelte';
@@ -74,7 +75,7 @@
     <p role="status">{$issue || 'Desktop disconnected'}</p>
     <button type="button" onclick={() => session?.openDesktop()}>Reconnect</button>
   {:else}
-    <p role="status">{note || 'Opening the desktop'}</p>
+    <Busy label={note || 'Opening the desktop'} center />
     {#if $link}<button type="button" onclick={() => session?.closeDesktop()}>Cancel</button>{/if}
   {/if}
 </section>

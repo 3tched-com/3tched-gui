@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Busy from '../shell/Busy.svelte';
   import { createStateStore } from '@json-render/core';
   import { defineRegistry, JsonUIProvider, Renderer, type Spec } from '@json-render/svelte';
   import { onDestroy, setContext, untrack } from 'svelte';
@@ -81,7 +82,7 @@
       pending = true;
       error = '';
       const operation = `${params.plugin}.${params.method}`;
-      notice = `Running ${operation}…`;
+      notice = '';
       try {
         const receipt = await invoke(params.plugin, params.method, filledArguments(params.arguments));
         if (disposed) return;
@@ -117,15 +118,16 @@
   class:catalog-view={drawing?.elements[drawing.root]?.type !== 'CompliancePage' && drawing?.elements[drawing.root]?.type !== 'ContainerNavigation'}
   role="region" aria-label={label} aria-busy={pending}>
   {#if !registry}
-    <p role="status">Loading canvas components…</p>
+    <Busy center />
   {:else if !drawing || !drawing.elements[drawing.root]}
-    <p role="status">Waiting for the drawing…</p>
+    <Busy center />
   {:else if unavailable}
     <p role="alert">This drawing needs a component that is not available in the current catalog.</p>
   {:else}
     <JsonUIProvider {store} {handlers}>
       <Renderer spec={drawing} {registry} />
     </JsonUIProvider>
+    {#if pending}<Busy label="Working" />{/if}
     {#if notice}<p class="canvas-notice" role="status">{notice}</p>{/if}
     {#if error}<p class="canvas-notice" role="alert">{error}</p>{/if}
   {/if}

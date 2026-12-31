@@ -71,17 +71,33 @@ export function isDrawing(item: Candidate) {
   return item.description === '' || isHome(item) || areaOf(item) !== undefined;
 }
 
-/** The newest saved drawing of one area. Its first page is the last twenty or so drawings. */
-export async function readArea(gallery: Gallery, id: string, label: string, signal?: AbortSignal): Promise<Candidate | undefined> {
-  const page = await gallery.listCandidates();
-  for (const summary of page.candidates) {
-    signal?.throwIfAborted();
-    if (summary.composite_description != null || summary.name !== candidateTitle(label)) continue;
-    const item = await gallery.getCandidate(summary);
-    signal?.throwIfAborted();
-    if (areaOf(item) !== id) continue;
-    if (!summary.spec_hash || item.spec_hash !== summary.spec_hash) throw new Error('Unconfirmed drawing.');
-    return item;
+/**
+ * The newest saved drawing of each area, one read at a time. `first` is asked
+ * before every read, so an area someone just opened does not wait its turn.
+ */
+export async function* readAreas(gallery: Gallery, areas: { id: string; label: string }[], first: () => string | undefined,
+  signal?: AbortSignal): AsyncGenerator<[id: string, item: Candidate]> {
+  const left = new Map(areas.map(area => [candidateTitle(area.label), area.id]));
+  let before: string | undefined;
+  // Two pages are the last forty or so drawings.
+  for (let pages = 0; pages < 2 && left.size; pages++) {
+    const page = await gallery.listCandidates(before);
+    const summaries = page.candidates.filter(summary => summary.composite_description == null && !!summary.spec_hash);
+    while (summaries.length) {
+      signal?.throwIfAborted();
+      const wanted = first();
+      const at = Math.max(0, summaries.findIndex(summary => wanted !== undefined && left.get(summary.name) === wanted));
+      const [summary] = summaries.splice(at, 1);
+      const id = left.get(summary.name);
+      if (id === undefined) continue;
+      const item = await gallery.getCandidate(summary).catch(() => undefined);
+      signal?.throwIfAborted();
+      if (!item || areaOf(item) !== id || item.spec_hash !== summary.spec_hash) continue;
+      left.delete(summary.name);
+      yield [id, item];
+    }
+    if (!page.next_before) return;
+    before = page.next_before;
   }
 }
 

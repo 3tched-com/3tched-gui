@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Busy from './Busy.svelte';
   import { onMount } from 'svelte';
   import { getDesktopSession } from '../app/session';
   import {
@@ -85,7 +86,7 @@
     <p role="alert">{error}</p>
     <button type="button" onclick={() => void load()}>Try again</button>
   {:else if !loaded}
-    <p role="status">Loading the services you can manage…</p>
+    <Busy label="Loading services" />
   {:else if !services.length}
     <p>No backend services are available to you.</p>
   {:else}

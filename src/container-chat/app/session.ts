@@ -93,6 +93,23 @@ const desktopHoldReason = {
   removed: 'Desktop access ended', denied: 'Desktop access denied', disconnected: 'Desktop state disconnected'
 } as const;
 
+const COMPONENTS = '3tched.components';
+function recallComponents(): SealedComponent[] | undefined {
+  try {
+    const known = JSON.parse(localStorage.getItem(COMPONENTS) ?? 'null');
+    if (Array.isArray(known) && known.length && known.every(c => typeof c?.name === 'string' && c.props_schema != null)) return known;
+  } catch {
+    // The live list follows.
+  }
+}
+function rememberComponents(components: SealedComponent[]) {
+  try {
+    localStorage.setItem(COMPONENTS, JSON.stringify(components));
+  } catch {
+    // Without storage the next visit waits for the live list.
+  }
+}
+
 function waitForReconnect(attempt: number, signal?: AbortSignal): Promise<void> {
   const delay = Math.min(250 * 2 ** (attempt - 1), 10_000);
   const { promise, resolve } = Promise.withResolvers<void>();
@@ -516,8 +533,11 @@ export class Session {
   setDesktopVisible(visible: boolean): void {
     if (this.desktopVisible === visible) return;
     this.desktopVisible = visible;
-    if (visible) this.resumeDesktop();
-    else this.detachDesktop();
+    if (visible) return this.resumeDesktop();
+    // Looking at another window is not closing the desktop: it comes back by itself.
+    const wanted = !this.manualClose;
+    this.detachDesktop();
+    this.manualClose = !wanted;
   }
 
   /** The Settings Open action also permits a fresh on-demand start after a session ended. */
@@ -592,7 +612,7 @@ export class Session {
     }
   }
 
-  private async readCatalog(signal?: AbortSignal): Promise<CatalogState> {
+  private async readCatalog(current: () => boolean, signal?: AbortSignal): Promise<CatalogState> {
     try {
       const receipt = await this.call('json_render', 'list_components', {}, signal);
       if (receipt.outcome !== 'completed') throw new ReceiptError(receipt, 'No completed catalog receipt.');
@@ -602,6 +622,11 @@ export class Session {
         throw new Error('No usable sealed components were returned.');
       }
       // A refused action listing must not disable read-only drawings.
+      if (current()) {
+        // Drawings show with the list. Their buttons follow with the actions.
+        if (!get(this.currentCatalog).components) this.currentCatalog.set({ components, actions: [] });
+        rememberComponents(components);
+      }
       const actionReceipt = await this.call('json_render', 'list_actions', {}, signal).catch(() => undefined);
       const declared = actionReceipt?.outcome === 'completed' && !actionReceipt.error ? inner(actionReceipt).actions : undefined;
       const actions = Array.isArray(declared) ? declared.filter(a => typeof a?.name === 'string') : [];
@@ -616,8 +641,8 @@ export class Session {
   async run(signal?: AbortSignal): Promise<void> {
     this.status = 'connecting';
     // A slow catalog read occupies at most one call slot across reconnects.
-    // Only a new hydration requests another read, never a catalog failure or
-    // the arrival of the picker schema within the same hydration.
+    // Only a new hydration requests another read, never the arrival of the
+    // picker schema within the same hydration.
     let catalogGeneration = 0;
     let loadingCatalog = false;
     let catalogRequested = false;
@@ -628,7 +653,14 @@ export class Session {
       while (catalogRequested) {
         catalogRequested = false;
         const generation = catalogGeneration;
-        const catalog = await this.readCatalog(signal);
+        const current = () => generation === catalogGeneration && !signal?.aborted;
+        let catalog = await this.readCatalog(current, signal);
+        // Reading the list changes nothing, and without it the page shows nothing.
+        for (let attempt = 3; 'error' in catalog && attempt < 6 && generation === catalogGeneration; attempt++) {
+          await waitForReconnect(attempt, signal);
+          if (signal?.aborted) return;
+          catalog = await this.readCatalog(current, signal);
+        }
         if (signal?.aborted) return;
         if (generation === catalogGeneration) this.currentCatalog.set(catalog);
       }
@@ -650,7 +682,10 @@ export class Session {
     this.reducer.reset();
     this.catalogHash = '';
     this.invalidateMount();
-    this.currentCatalog.set({});
+    // The sealed components are public and change only with a release. The last
+    // known list draws the page at once; it carries no actions until the live one is here.
+    const known = recallComponents();
+    this.currentCatalog.set(known ? { components: known, actions: [] } : {});
     while (!signal?.aborted) {
       void refreshCatalog();
       let resealed = false;

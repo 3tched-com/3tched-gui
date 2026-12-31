@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Busy from './Busy.svelte';
   import { onMount } from 'svelte';
   import { getDesktopSession } from '../app/session';
   import type { HandoffRun, LedgerEntry, ProcfsReading } from './livelog';
@@ -124,7 +125,7 @@
 <section class="livelog" aria-label="Live log">
   <header>
     <h2>Live log</h2>
-    <span class="meta" role="status">{connected ? (paused ? 'Paused' : 'Streaming') : 'Connecting…'}</span>
+    {#if connected}<span class="meta" role="status">{paused ? 'Paused' : 'Live'}</span>{:else}<Busy label="Connecting" />{/if}
     <button type="button" onclick={() => (paused = !paused)} disabled={!session}>{paused ? 'Resume' : 'Pause'}</button>
   </header>
   <p class="note">Everything here derives from the Snowball ledger, except the procfs readings, which are live only and never on the ledger.</p>
@@ -153,7 +154,7 @@
           {/if}
         </li>
       {:else}
-        <li class="meta">Waiting for the first entries…</li>
+        <li><Busy label="Waiting for the first entries" /></li>
       {/each}
     </ol>
   {:else if tab === 'handoffs'}
