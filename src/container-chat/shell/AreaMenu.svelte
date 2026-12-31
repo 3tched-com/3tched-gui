@@ -3,7 +3,7 @@
   // and so do a press and the keyboard. On a narrow page the sections fold
   // into one Menu button.
   import { onDestroy, tick } from 'svelte';
-  import { getAreaMenu, SECTIONS } from '../app/areas';
+  import { getAreaMenu } from '../app/areas';
   import Icon from './Icon.svelte';
 
   let { props: _props }: { props: Record<string, never> } = $props();
@@ -16,10 +16,7 @@
   let closing: ReturnType<typeof setTimeout> | undefined;
   onDestroy(() => clearTimeout(closing));
 
-  // The section names never change, so the bar is there from the first paint.
-  const sections = $derived(shown.loading || shown.error
-    ? SECTIONS.map(name => shown.sections.find(section => section.name === name) ?? { name, items: [] })
-    : shown.sections);
+  const sections = $derived(shown.sections);
 
   function show(name: string) {
     clearTimeout(closing);
@@ -109,24 +106,17 @@
           {section.name} <Icon name="ChevronDown" size=".9em" />
         </button>
         <div class="drop" id="{uid}-{index}" hidden={!down}>
-          {#if section.items.length}
-            <ul data-items={section.name} aria-label={section.name}>
-              {#each section.items as item (item.id)}
-                <li>
-                  <button type="button" class="item" data-area={item.id} title={item.hint}
-                    aria-current={item.id === shown.current ? 'page' : undefined}
-                    onclick={event => pick(event, item.id)} onkeydown={event => itemKey(event, section.name)}>
-                    <Icon name={item.icon} /> {item.label}
-                  </button>
-                </li>
-              {/each}
-            </ul>
-          {:else if shown.error}
-            <p role="alert">{shown.error}</p>
-            <button type="button" class="item" onclick={shown.retry}>Try again</button>
-          {:else}
-            <p role="status">{shown.loading ? 'Reading what you can open…' : 'Nothing here for you yet.'}</p>
-          {/if}
+          <ul data-items={section.name} aria-label={section.name}>
+            {#each section.items as item (item.id)}
+              <li>
+                <button type="button" class="item" data-area={item.id} title={item.hint}
+                  aria-current={item.id === shown.current ? 'page' : undefined}
+                  onclick={event => pick(event, item.id)} onkeydown={event => itemKey(event, section.name)}>
+                  <Icon name={item.icon} /> {item.label}
+                </button>
+              </li>
+            {/each}
+          </ul>
         </div>
       </li>
     {/each}
@@ -153,7 +143,6 @@
   .item:hover, .item:focus-visible { background: var(--pop-yellow); }
   .item[aria-current] { background: var(--pop-red); color: var(--paper); }
   .item[aria-current] :global(svg) { color: var(--pop-yellow); }
-  p { margin: .4rem .6rem; font-weight: 700; }
   .menu { display: none; padding: .55rem .2rem; }
   @media (max-width: 60rem) {
     .menu { display: flex; }

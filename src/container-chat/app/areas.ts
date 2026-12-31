@@ -29,7 +29,7 @@ export function parseAreas(value: unknown): Area[] {
 /** How an area looks in the menu. The surfaces are sealed without any design; this is all of it. */
 type Look = { section: string; label: string; icon: IconName };
 
-export const SECTIONS = ['Chat', 'UI model', 'Control', 'Agents', 'Infrastructure', 'Threetched', 'Data', 'Settings'] as const;
+const SECTIONS = ['Chat', 'UI model', 'Control', 'Agents', 'Infrastructure', 'Threetched', 'Data', 'Settings'] as const;
 const OTHER = 'More';
 
 const looks: Record<string, Look> = {
@@ -84,6 +84,33 @@ export function lookOf(name: string): Look {
   return { section: OTHER, label: words.charAt(0).toUpperCase() + words.slice(1), icon: 'Box' };
 }
 
+/** Places the page itself serves. They open without a sealed area. */
+export const HOST_PLACES: readonly string[] = ['chat', 'gallery', 'seals', 'livelog', 'grants', 'routing', 'browser.desktop'];
+
+const REMEMBERED = '3tched.areas';
+const remembered = z.object({ areas: z.array(row), places: z.array(identifier) });
+export type Remembered = z.infer<typeof remembered>;
+
+/**
+ * What the menu shows until the live list arrives: what this browser was last
+ * offered here, and on a first visit every area this page knows. The live list
+ * replaces it, and opening an area is always checked against current grants.
+ */
+export function recallAreas(): Remembered {
+  try {
+    return remembered.parse(JSON.parse(localStorage.getItem(REMEMBERED) ?? ''));
+  } catch {
+    return { areas: [], places: Object.keys(looks) };
+  }
+}
+export function rememberAreas(areas: Area[], places: string[]) {
+  try {
+    localStorage.setItem(REMEMBERED, JSON.stringify({ areas, places }));
+  } catch {
+    // Without storage the next visit starts from every area this page knows.
+  }
+}
+
 export type MenuItem = Look & { id: string; hint?: string };
 export type MenuSection = { name: string; items: MenuItem[] };
 
@@ -129,10 +156,7 @@ export function suggestionsFor(areas: Area[]): string[] {
 export type AreaMenuState = {
   sections: MenuSection[];
   current?: string;
-  loading: boolean;
-  error: string;
   pick: (id: string) => void;
-  retry: () => void;
 };
 export const [getAreaMenu, setAreaMenu] = createContext<() => AreaMenuState>();
 

@@ -98,7 +98,7 @@
   import ChatPanel from '../app/ChatPanel.svelte';
   import { onDestroy, tick, untrack } from 'svelte';
   import { areaOf, galleryFor, readArea, readHome, setGallery, type Candidate, type Gallery } from '../app/gallery';
-  import { lookOf, menuOf, setAreaMenu, setAreaStatus, suggestionsFor, type Area } from '../app/areas';
+  import { HOST_PLACES, lookOf, menuOf, recallAreas, rememberAreas, setAreaMenu, setAreaStatus, suggestionsFor, type Area } from '../app/areas';
   import { comicComponents } from '../canvas/registry';
   import { withComicComponents } from '../catalog/comic-components';
   import ChatDock, { type DockSize } from './ChatDock.svelte';
@@ -135,6 +135,8 @@
   let areaWorking = $state(false);
   let areaProblem = $state('');
   let areaPick = 0;
+  // Something picked before the page could open it. It opens as soon as it can.
+  let waiting = $state<string>();
   const lastRenders = new Map<string, Drawing>();
   // The newest saved drawing: undefined until it is read, null when there is none.
   let homeItem = $state.raw<Candidate | null>();
@@ -213,7 +215,7 @@
     if (desktopOpen) session?.closeDesktop();
     revision++;
     pendingTurn = previous = undefined;
-    area = undefined;
+    area = waiting = undefined;
     areaPick++;
     areaWorking = false;
     drawing = item;
@@ -485,42 +487,76 @@
     return { spec: workspaceFrame('Workspace features', links), navigation };
   });
 
+  // The menu is there from the first paint and never waits for a live call.
+  const recalled = recallAreas();
+  const live = $derived($areas?.areas);
+  // Which of the page's own places are open here is known with the first schema.
+  const settled = $derived(!!$workspaceSurfaces?.length);
   // Every sealed surface this caller can open. One that declares reads and is
   // granted none of them would open onto nothing, so it is not offered.
   const openable = $derived.by(() => {
     const declared = new Map(($workspaceSurfaces ?? []).map(surface => [surface.name, surface.reads]));
-    return ($areas?.areas ?? []).filter(item => item.reads.length || !declared.get(item.name));
+    return (live ?? recalled.areas).filter(item => item.reads.length || !declared.get(item.name));
   });
-  const sections = $derived.by(() => {
-    if (!session) return [];
-    const items = new Map<string, string | undefined>(openable.map(item => [item.name, item.goal]));
+  const places = $derived.by(() => {
+    const items = new Map<string, string | undefined>();
+    for (const id of recalled.places) {
+      if (HOST_PLACES.includes(id) ? !settled : !live) items.set(id, undefined);
+    }
+    for (const item of openable) items.set(item.name, item.goal);
     if (chat) items.set('chat', 'Ask for anything here');
     for (const tab of surfaceTabs) if (tab.available) items.set(tab.id, tab.label);
     if (galleryApi) items.set('gallery', 'Your saved drawings and the shared ones');
-    if ($desktopDeclared && $desktopState?.mode === 'on_demand') items.set('browser.desktop', 'Open the live desktop');
-    return menuOf([...items].map(([id, hint]) => ({ id, hint })));
+    if ($desktopDeclared) items.set('browser.desktop', $desktopState?.mode === 'off' ? 'Turn the live desktop on' : 'Open the live desktop');
+    return items;
   });
-  function pickMenu(id: string) {
-    const tab = surfaceTabs.find(item => item.id === id && item.available);
+  const sections = $derived(menuOf([...places].map(([id, hint]) => ({ id, hint }))));
+  $effect(() => {
+    if (live && settled) rememberAreas(live, [...places.keys()]);
+  });
+
+  /** How to open a menu item, once the page has what that takes. */
+  function opener(id: string): (() => void) | undefined {
+    if (id === 'chat') return dock && (() => void dock?.expand());
+    if (id === 'gallery') return galleryApi ? () => openTools('candidates') : undefined;
+    if (id === 'browser.desktop') {
+      if (!$desktopDeclared || !($desktopState || $desktopUnavailable)) return;
+      return $desktopState?.mode === 'on_demand' ? () => session?.openDesktop() : () => topBar.showSettings();
+    }
+    const tab = surfaceTabs.find(item => item.id === id);
+    if (tab) return tab.available ? () => openTools('surface', tab.id) : undefined;
     const picked = openable.find(item => item.name === id);
-    if (id === 'chat') void dock?.expand();
-    else if (id === 'gallery') openTools('candidates');
-    else if (id === 'browser.desktop') session?.openDesktop();
-    else if (tab) openTools('surface', tab.id);
-    else if (picked) void openArea(picked);
+    return picked && session && composer ? () => void openArea(picked) : undefined;
   }
+  function pickMenu(id: string) {
+    areaProblem = '';
+    const open = opener(id);
+    waiting = open ? undefined : id;
+    if (open) open();
+    else if ($areas?.error) void session?.readAreas();
+  }
+  $effect(() => {
+    if (!waiting) return;
+    const id = waiting;
+    const open = opener(id);
+    if (!open && !(live && settled && !places.has(id))) return;
+    untrack(() => {
+      waiting = undefined;
+      if (open) open();
+      else areaProblem = `${lookOf(id).label} is not open to you here.`;
+    });
+  });
   const shownArea = $derived(area?.name ?? (drawing ? drawing.area : homeItem && restored ? areaOf(homeItem) : undefined));
   setAreaMenu(() => ({
     sections, current: desktopOpen ? 'browser.desktop' : shownArea,
-    loading: !!session && !$areas?.areas && !$areas?.error, error: $areas?.areas ? '' : $areas?.error ?? '',
-    pick: pickMenu, retry: () => void session?.readAreas()
+    pick: pickMenu
   }));
   setAreaStatus(() => {
     const again = openable.find(item => item.name === shownArea);
     return {
-      label: shownArea ? lookOf(shownArea).label : drawing ? 'Drawing from the chat' : `Last render${homeItem ? `: ${homeItem.name}` : ''}`,
-      renderedAt: drawing ? drawing.renderedAt : !area && homeItem ? Date.parse(homeItem.created_at) : undefined,
-      working: areaWorking, problem: areaProblem,
+      label: waiting ? lookOf(waiting).label : shownArea ? lookOf(shownArea).label : drawing ? 'Drawing from the chat' : `Last render${homeItem ? `: ${homeItem.name}` : ''}`,
+      renderedAt: waiting ? undefined : drawing ? drawing.renderedAt : !area && homeItem ? Date.parse(homeItem.created_at) : undefined,
+      working: areaWorking || !!waiting, problem: areaProblem || (waiting && $areas?.error) || '',
       again: again && (() => void openArea(again))
     };
   });
@@ -534,7 +570,7 @@
     const quickstart = openable.find(item => item.name === 'quickstart');
     if (!quickstart) return;
     welcomed = true;
-    untrack(() => { if (!area && !drawing && !desktopOpen) void openArea(quickstart); });
+    untrack(() => { if (!area && !waiting && !drawing && !desktopOpen) void openArea(quickstart); });
   });
 </script>
 {#snippet settings()}
@@ -554,7 +590,7 @@
     <JsonUIProvider>
       <Renderer {registry} spec={{ root: 'areas', elements: { areas: { type: 'AreaMenu', props: {} } } }} />
     </JsonUIProvider>
-    {#if !desktopOpen && (area || drawing || restored)}
+    {#if !desktopOpen && (area || waiting || areaProblem || drawing || restored)}
       <JsonUIProvider>
         <Renderer {registry} spec={{ root: 'status', elements: { status: { type: 'AreaStatus', props: {} } } }} />
       </JsonUIProvider>
@@ -588,6 +624,8 @@
           <p class="panel" role="alert">Canvas and gallery unavailable: {$catalog.error}</p>
         {:else if drawing}
           <p class="panel" role="status">Loading the sealed catalog for the canvas…</p>
+        {:else if waiting}
+          <p class="panel waiting" role="status">Opening {lookOf(waiting).label}…</p>
         {:else if area}
           <p class="panel waiting" role="status">{areaWorking ? `Rendering ${lookOf(area.name).label} from live data…` : areaProblem}</p>
         {:else if homeRead === 'failed' || (homeItem && $canvasPin && components?.length)}
