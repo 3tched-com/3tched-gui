@@ -106,7 +106,7 @@ export function areaRequest(area: Area): string {
   const ask = `Render the ${label} area: ${area.name} (${area.schema}). Read its live data first and show only what those reads return. ` +
     'Say plainly what could not be read. Do not change anything.' +
     (area.forms.length
-      ? ` Below the live data draw this area's form from its form methods: ${area.forms.map(form => form.method).join(', ')}. Leave submitting to me.`
+      ? " Below the live data place this area's form. Leave submitting to me."
       : '');
   return area.name === 'quickstart'
     ? `${ask} Every suggestion must be a request I can type here or a link to an area.`

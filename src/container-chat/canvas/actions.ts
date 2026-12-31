@@ -24,6 +24,16 @@ export function isInvocation(params: Record<string, unknown>): params is {
     (params.resultStatePath === undefined || isLocalPath(params.resultStatePath));
 }
 
+/** A field nobody filled in is not a value. Leave it out of the call, so an
+ * untouched optional field cannot overwrite something and a missing required
+ * one is named by the method's own contract. */
+export function filledArguments(fields: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(fields)
+    .filter(([, value]) => value !== '' && value !== undefined)
+    .map(([key, value]) => [key, value && typeof value === 'object' && !Array.isArray(value)
+      ? filledArguments(value as Record<string, unknown>) : value]));
+}
+
 /** The Svelte renderer resolves a top-level $item action parameter as a binding
  * path. A setState value needs the row's data, as nested prop expressions do.
  * Keep this adapter at render time; never modify a saved or streamed spec. */

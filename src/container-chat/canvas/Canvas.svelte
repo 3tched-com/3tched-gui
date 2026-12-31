@@ -7,7 +7,7 @@
   import { withComicComponents } from '../catalog/comic-components';
   import { stripCapabilities } from '../catalog/runnable';
   import { ReceiptError } from '../door/types';
-  import { admitActions, isInvocation, type InvokePlugin, type SealedAction } from './actions';
+  import { admitActions, filledArguments, isInvocation, type InvokePlugin, type SealedAction } from './actions';
   import { comicComponents } from './registry';
   import { isLocalPath } from './registry/feed-path';
   import { workspaceNavigation, type WorkspaceNavigation } from './registry/Link.svelte';
@@ -82,7 +82,7 @@
       const operation = `${params.plugin}.${params.method}`;
       notice = `Running ${operation}…`;
       try {
-        const receipt = await invoke(params.plugin, params.method, params.arguments);
+        const receipt = await invoke(params.plugin, params.method, filledArguments(params.arguments));
         if (disposed) return;
         if (receipt.outcome !== 'completed' || receipt.error) throw new ReceiptError(receipt, 'No completed receipt.');
         if (!invokePlugin || action !== catalog.data.actions.invokePlugin) {
@@ -93,7 +93,10 @@
         if (params.resultStatePath) {
           const result = receipt.result;
           const value = result && typeof result === 'object' && 'result' in result ? result.result : result;
-          store.set(params.resultStatePath, stripCapabilities(value));
+          const shown = stripCapabilities(value);
+          // A path that starts as text is shown as text, for example in a code block.
+          store.set(params.resultStatePath, typeof store.get(params.resultStatePath) === 'string'
+            ? JSON.stringify(shown, null, 2) : shown);
         }
         notice = `${operation} completed.`;
       } catch (reason) {
