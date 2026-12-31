@@ -16,12 +16,17 @@ export type Area = z.infer<typeof row>;
 // sealed surface, so they are material for the chatbot and never a place to go.
 const REFERENCE_SUBJECT = 'dashboard.subject';
 
+// Nothing in 3tched backs these yet, so they stay out of the menu. Each one
+// comes in by itself as soon as its sealed surface has something to read.
+const UNBACKED: ReadonlySet<string> = new Set(['containers', 'channels', 'integrations', 'estop']);
+const isBacked = (area: Area) => area.reads.length > 0 || !UNBACKED.has(area.name);
+
 export function parseAreas(value: unknown): Area[] {
   const listed = z.object({ surfaces: z.array(z.unknown()) }).parse(value).surfaces;
   const areas = new Map<string, Area>();
   for (const raw of listed) {
     const { data } = row.safeParse(raw);
-    if (data && data.schema !== REFERENCE_SUBJECT && !areas.has(data.name)) areas.set(data.name, data);
+    if (data && data.schema !== REFERENCE_SUBJECT && isBacked(data) && !areas.has(data.name)) areas.set(data.name, data);
   }
   return [...areas.values()];
 }
@@ -98,9 +103,10 @@ export type Remembered = z.infer<typeof remembered>;
  */
 export function recallAreas(): Remembered {
   try {
-    return remembered.parse(JSON.parse(localStorage.getItem(REMEMBERED) ?? ''));
+    const { areas, places } = remembered.parse(JSON.parse(localStorage.getItem(REMEMBERED) ?? ''));
+    return { areas: areas.filter(isBacked), places: places.filter(id => !UNBACKED.has(id)) };
   } catch {
-    return { areas: [], places: Object.keys(looks) };
+    return { areas: [], places: Object.keys(looks).filter(id => !UNBACKED.has(id)) };
   }
 }
 export function rememberAreas(areas: Area[], places: string[]) {

@@ -38,3 +38,13 @@ it('has a full menu on a first visit and what was last offered after that', () =
   localStorage.setItem('3tched.areas', '{');
   expect(recallAreas()).toEqual(first);
 });
+
+it('leaves out an area nothing backs, until it has something to read', () => {
+  const unbacked = ['containers', 'channels', 'integrations', 'estop'];
+  expect(parseAreas({ surfaces: [...unbacked, 'tools'].map(name => surface(name, [])) }).map(area => area.name)).toEqual(['tools']);
+  expect(parseAreas({ surfaces: [surface('containers')] })).toHaveLength(1);
+  localStorage.clear();
+  expect(recallAreas().places).not.toEqual(expect.arrayContaining([expect.stringMatching(/^(containers|channels|integrations|estop)$/)]));
+  localStorage.setItem('3tched.areas', JSON.stringify({ areas: [surface('estop', [])], places: ['chat', 'estop'] }));
+  expect(recallAreas()).toEqual({ areas: [], places: ['chat'] });
+});
