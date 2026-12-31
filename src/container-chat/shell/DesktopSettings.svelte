@@ -17,6 +17,7 @@
   const desktop = session?.desktop;
   const unavailable = session?.desktopUnavailable;
   const link = session?.desktopLink;
+  const approvals = session?.confirmationsIssue;
   let held = $state(false);
   let committed = $state<DesktopView>();
   let choice = $state<{ revision: number; mode: DesktopMode }>();
@@ -146,6 +147,10 @@
   {#if error}<p role="alert">{error}</p>{/if}
   {#if staleWarning}<p role="alert">The desktop changed. Review turning it off again.</p>{/if}
   {#if shown}<p role="status">{shown}</p>{/if}
+  {#if $approvals}
+    <h2>Tool approvals</h2>
+    <p class="note">{$approvals}</p>
+  {/if}
 </section>
 <style>
   section { border-top: 1px solid var(--ink); padding-top: .45rem; }

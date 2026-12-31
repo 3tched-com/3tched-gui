@@ -10,7 +10,6 @@
   let { props: _props }: { props: Record<string, never> } = $props();
   const session = getDesktopSession()();
   let open = $state<Proposal[]>([]);
-  let issue = $state('');
   let deciding = $state<string>();
   let notice = $state('');
   let error = $state('');
@@ -20,12 +19,10 @@
     if (!session) return;
     const stop = session.watchConfirmations();
     const unOpen = session.confirmations.subscribe(next => (open = next));
-    const unIssue = session.confirmationsIssue.subscribe(next => (issue = next));
     const tick = setInterval(() => (now = Date.now() / 1000), 1000);
     return () => {
       clearInterval(tick);
       unOpen();
-      unIssue();
       stop();
     };
   });
@@ -56,11 +53,9 @@
   }
 </script>
 
-{#if shown.length || notice || error || issue}
+<!-- A session that cannot receive approvals says so in Preferences. It has none to answer here. -->
+{#if shown.length || notice || error}
   <section class="confirmations" aria-label="Confirmations" aria-live="polite">
-    {#if issue}
-      <p role="alert">{issue}</p>
-    {/if}
     {#each shown as p (p.proposal_id)}
       <article class="proposal">
         <h2>Confirm {p.action.plugin}.{p.action.method}</h2>

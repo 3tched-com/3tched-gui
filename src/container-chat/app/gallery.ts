@@ -42,7 +42,7 @@ function artifacts(spec: Spec) {
 
 type Review = Pick<Candidate, 'candidate_id' | 'content_hash'>;
 export interface Gallery {
-  saveCandidate(spec: Spec): Promise<Candidate>;
+  saveCandidate(spec: Spec, area?: { id: string; label: string }): Promise<Candidate>;
   listCandidates(before?: string): Promise<Page & { candidates: CandidateSummary[] }>;
   listCatalog(before?: string): Promise<Page & { entries: EntrySummary[] }>;
   getCandidate(item: CandidateSummary): Promise<Candidate>;
@@ -60,6 +60,31 @@ export function isHome(item: Candidate) {
   return item.name === HOME_NAME && item.description === HOME_MARKER;
 }
 
+// A drawing of an area says which sealed surface it came from.
+const AREA_DESCRIPTION = /^Rendered from the ([A-Za-z0-9][A-Za-z0-9_.-]{0,127}) surface\.$/u;
+
+export function areaOf(item: Candidate): string | undefined {
+  return AREA_DESCRIPTION.exec(item.description)?.[1];
+}
+
+export function isDrawing(item: Candidate) {
+  return item.description === '' || isHome(item) || areaOf(item) !== undefined;
+}
+
+/** The newest saved drawing of one area. Its first page is the last twenty or so drawings. */
+export async function readArea(gallery: Gallery, id: string, label: string, signal?: AbortSignal): Promise<Candidate | undefined> {
+  const page = await gallery.listCandidates();
+  for (const summary of page.candidates) {
+    signal?.throwIfAborted();
+    if (summary.composite_description != null || summary.name !== candidateTitle(label)) continue;
+    const item = await gallery.getCandidate(summary);
+    signal?.throwIfAborted();
+    if (areaOf(item) !== id) continue;
+    if (!summary.spec_hash || item.spec_hash !== summary.spec_hash) throw new Error('Unconfirmed drawing.');
+    return item;
+  }
+}
+
 export async function readHome(gallery: Gallery, signal?: AbortSignal): Promise<Candidate | undefined> {
   let before: string | undefined;
   do {
@@ -70,7 +95,7 @@ export async function readHome(gallery: Gallery, signal?: AbortSignal): Promise<
       if (summary.composite_description != null) continue;
       const item = await gallery.getCandidate(summary);
       signal?.throwIfAborted();
-      if ((item.description !== '' && !isHome(item)) || Object.keys(item.cozo_relations ?? {}).length) continue;
+      if (!isDrawing(item) || Object.keys(item.cozo_relations ?? {}).length) continue;
       if (!summary.spec_hash || item.spec_hash !== summary.spec_hash) throw new Error('Unconfirmed drawing.');
       return item;
     }
@@ -97,10 +122,10 @@ export function galleryFor(session: Session): Gallery {
     return entry;
   }
   return {
-    async saveCandidate(spec: Spec) {
-      const name = nameOf(spec);
+    async saveCandidate(spec: Spec, area) {
+      const name = area ? candidateTitle(area.label) : nameOf(spec);
       const { candidate } = await call<{ candidate: Candidate }>('save_candidate', {
-        name, description: '', spec, ...artifacts(spec)
+        name, description: area ? `Rendered from the ${area.id} surface.` : '', spec, ...artifacts(spec)
       });
       if (!candidate?.candidate_id || !candidate.content_hash || candidate.name !== name) {
         throw new Error('Save not confirmed. Refresh Candidates before trying again.');

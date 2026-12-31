@@ -13,6 +13,8 @@
   import LiveLogPanel from './LiveLogPanel.svelte';
   import RoutingPanel from './RoutingPanel.svelte';
   import GrantAdmin from './GrantAdmin.svelte';
+  import AreaMenu from './AreaMenu.svelte';
+  import AreaStatus from './AreaStatus.svelte';
   import { setRoutingReader } from './routing';
   import ConfirmationShell from './ConfirmationShell.svelte';
   import ServiceAdmin from './ServiceAdmin.svelte';
@@ -23,6 +25,14 @@
 
   // Never expose provisioning or publication controls to model-authored canvas elements.
   const hostCatalog = defineCatalog(schema, { components: {
+    AreaMenu: {
+      props: z.strictObject({}),
+      description: 'The whole site: one pull-down per section, holding every sealed surface the caller can open.'
+    },
+    AreaStatus: {
+      props: z.strictObject({}),
+      description: 'The area on the canvas, when it was last rendered, and whether a fresh render is on its way.'
+    },
     DesktopProvisioning: {
       props: provisioningProps,
       description: 'Review and confirm an authorized human provisioning plan and its Desktop choice.'
@@ -72,7 +82,7 @@
       description: 'List the native media players the caller may see and send only their permitted, typed actions.'
     }
   }, actions: {} });
-  const { registry } = defineRegistry(hostCatalog, { components: { DesktopProvisioning, DesktopSettings, DesktopFrame, GalleryControls, SealsPanel, LiveLogPanel, RoutingPanel, GrantAdmin, ConfirmationShell, ServiceAdmin, NativeAccess, NativePlayers } });
+  const { registry } = defineRegistry(hostCatalog, { components: { AreaMenu, AreaStatus, DesktopProvisioning, DesktopSettings, DesktopFrame, GalleryControls, SealsPanel, LiveLogPanel, RoutingPanel, GrantAdmin, ConfirmationShell, ServiceAdmin, NativeAccess, NativePlayers } });
 </script>
 
 <script lang="ts">
@@ -86,8 +96,9 @@
   //   renderer   `@json-render/svelte` `JsonUIProvider` + `Renderer` here
   import Canvas from '../canvas/Canvas.svelte';
   import ChatPanel from '../app/ChatPanel.svelte';
-  import { onDestroy, tick } from 'svelte';
-  import { galleryFor, readHome, setGallery, type Gallery } from '../app/gallery';
+  import { onDestroy, tick, untrack } from 'svelte';
+  import { areaOf, galleryFor, readArea, readHome, setGallery, type Candidate, type Gallery } from '../app/gallery';
+  import { lookOf, menuOf, setAreaMenu, setAreaStatus, suggestionsFor, type Area } from '../app/areas';
   import { comicComponents } from '../canvas/registry';
   import { withComicComponents } from '../catalog/comic-components';
   import ChatDock, { type DockSize } from './ChatDock.svelte';
@@ -102,7 +113,7 @@
   // Only the host can supply a desktop attachment. A drawing cannot request
   // one by naming a component, and no replaced item stays mounted.
   const desktopFrame = Symbol('DesktopFrame');
-  type Drawing = { spec: Spec; mode?: ChatMode; messageId?: string; complete?: boolean };
+  type Drawing = { spec: Spec; mode?: ChatMode; messageId?: string; complete?: boolean; area?: string; renderedAt?: number };
   let desktopOpen = $state(false);
   let page: HTMLDivElement;
   let actualSize = $state(false);
@@ -119,8 +130,23 @@
   }
   let newUi = $state(false);
   let drawing = $state.raw<Drawing>();
-  let restored = $state.raw<Spec>();
-  const spec = $derived(desktopOpen ? undefined : drawing?.spec ?? restored);
+  // The area picked last, until something else takes the canvas.
+  let area = $state.raw<Area>();
+  let areaWorking = $state(false);
+  let areaProblem = $state('');
+  let areaPick = 0;
+  const lastRenders = new Map<string, Drawing>();
+  // The newest saved drawing: undefined until it is read, null when there is none.
+  let homeItem = $state.raw<Candidate | null>();
+  const restored = $derived.by(() => {
+    if (!homeItem || !$canvasPin || !components?.length) return;
+    try {
+      return admittedHome(homeItem, $canvasPin, canPreview);
+    } catch {
+      return;
+    }
+  });
+  const spec = $derived(desktopOpen ? undefined : drawing?.spec ?? (area ? undefined : restored));
   const context = $derived(session?.context);
   const forma = $derived(drawing?.mode !== undefined && drawing.mode !== 'ui_render' && drawing.mode === $context?.mode);
   // Gallery mutations happen once on a completed render, never on a partial patch.
@@ -138,13 +164,14 @@
   const livelogSurface = $derived(session?.livelogSurface);
   const routingSurface = $derived(session?.routingSurface);
   const grantSurface = $derived(session?.grantSurface);
+  const areas = $derived(session?.areas);
   let toolsOpen = $state(false);
   let toolsVisited = $state(false);
   let galleryView = $state<'candidates' | 'catalog'>('candidates');
   type Surface = 'seals' | 'livelog' | 'grants' | 'routing';
   let surfaceView = $state<Surface | null>(null);
   let showProvisioning = $state(false);
-  let composer: ReturnType<typeof ChatPanel>;
+  let composer = $state<ReturnType<typeof ChatPanel>>();
   const panels: Record<string, HTMLDivElement> = {};
   const services = [
     { id: 'services', type: 'ServiceAdmin', label: undefined },
@@ -160,7 +187,7 @@
   let content: HTMLElement;
   let toolsPanel: HTMLDivElement;
   let topBar: ReturnType<typeof TopBar>;
-  let dock: ReturnType<typeof ChatDock>;
+  let dock = $state<ReturnType<typeof ChatDock>>();
 
   function toggleTools() {
     toolsOpen = !toolsOpen;
@@ -186,6 +213,9 @@
     if (desktopOpen) session?.closeDesktop();
     revision++;
     pendingTurn = previous = undefined;
+    area = undefined;
+    areaPick++;
+    areaWorking = false;
     drawing = item;
     toolsOpen = pickerOpen = false;
     void tick().then(() => content?.focus());
@@ -193,6 +223,48 @@
   function home() {
     chatSize = 'min';
     replaceCanvas();
+  }
+
+  /** Render one area live. Its last render, when there is one, stays up until the fresh one is finished. */
+  async function openArea(picked: Area) {
+    if (!session) return;
+    if (desktopOpen) session.closeDesktop();
+    const pick = ++areaPick;
+    revision++;
+    pendingTurn = previous = undefined;
+    toolsOpen = pickerOpen = false;
+    area = picked;
+    areaProblem = '';
+    areaWorking = true;
+    drawing = lastRenders.get(picked.name);
+    if (!drawing) void showLastRender(picked, pick);
+    void tick().then(() => content?.focus({ preventScroll: true }));
+    try {
+      const outcome = await composer?.renderArea(picked);
+      if (pick === areaPick && outcome === 'answered') {
+        areaProblem = 'No drawing came back this time. The answer is in the chat.';
+        chatSize = 'normal';
+      }
+    } catch (reason) {
+      if (pick === areaPick) areaProblem = reason instanceof Error ? reason.message : 'The area could not be rendered.';
+    } finally {
+      if (pick === areaPick) areaWorking = false;
+    }
+  }
+
+  async function showLastRender(picked: Area, pick: number) {
+    if (!gallery) return;
+    const saved = await readArea(gallery, picked.name, lookOf(picked.name).label).catch(() => undefined);
+    if (!saved || !$canvasPin || lastRenders.has(picked.name)) return;
+    try {
+      const last: Drawing = {
+        spec: admittedHome(saved, $canvasPin, canPreview), area: picked.name, complete: true, renderedAt: Date.parse(saved.created_at)
+      };
+      lastRenders.set(picked.name, last);
+      if (pick === areaPick && !drawing) drawing = last;
+    } catch {
+      // A drawing this canvas can no longer show is not a last render.
+    }
   }
   function discardPreview(messageId: string) {
     if (pendingTurn?.messageId === messageId) pendingTurn = undefined;
@@ -203,9 +275,13 @@
   }
 
   // Keep coalescing generated views behind the desktop without stealing focus.
-  function showTurn(next: Spec, mode: ChatMode, messageId: string) {
+  function showTurn(next: Spec, mode: ChatMode, messageId: string, from?: string, final = false) {
+    // A pick made since then owns the canvas. This render is still saved.
+    if (from !== undefined && from !== area?.name) return;
+    // A finished last render is worth more than half of the fresh one.
+    if (from !== undefined && !final && drawing?.complete && drawing.area === from) return;
     revision++;
-    pendingTurn = { spec: next, mode, messageId };
+    pendingTurn = { spec: next, mode, messageId, area: from };
     if (turnFrame) return;
     turnFrame = requestAnimationFrame(() => {
       turnFrame = 0;
@@ -214,6 +290,7 @@
       if (!turn) return;
       if (turn.complete) previous = undefined;
       else if (turn.messageId !== drawing?.messageId) previous = drawing;
+      if (turn.area === undefined) area = undefined;
       drawing = turn;
       if (desktopOpen) newUi = true;
       else toolsOpen = pickerOpen = false;
@@ -228,7 +305,31 @@
   setDesktopSession(() => session ?? null);
   setRoutingReader(() => session?.routing ?? null);
   const components = $derived($catalog?.components);
-  const galleryApi = $derived(session && components ? galleryFor(session) : null);
+  const gallery = $derived(session ? galleryFor(session) : null);
+  // Reviewing drawings needs the component catalog. Reading the last one does not wait for it.
+  const galleryApi = $derived(components ? gallery : null);
+  // The menu and the last render come first; everything else on the page can wait.
+  $effect(() => session?.watchAreas());
+  let homeRevision = $state(0);
+  let homeRead = $state<'reading' | 'done' | 'failed'>('reading');
+  let readController: AbortController | undefined;
+  $effect(() => {
+    homeRevision;
+    const from = gallery;
+    homeItem = undefined;
+    homeRead = 'reading';
+    if (!from) return;
+    const controller = new AbortController();
+    readController = controller;
+    void readHome(from, controller.signal).then(item => {
+      if (controller.signal.aborted) return;
+      homeItem = item ?? null;
+      homeRead = 'done';
+    }).catch(() => {
+      if (!controller.signal.aborted) homeRead = 'failed';
+    });
+    return () => controller.abort();
+  });
   // Plugin state for the canvas's read-only /plugins tree: the feed, plus frames a chat turn's
   // render stream carries.
   let feeds = $state<Record<string, unknown>>({});
@@ -271,46 +372,24 @@
       available.has(el.type) && (!el.children || el.children.every(id => Object.hasOwn(view.elements, id)))
     );
   }
-  let homeRevision = $state(0);
   const galleryForma = $derived($context?.mode != null && $context.mode !== 'ui_render');
   setGallery(() => {
     const requestedAt = revision;
     return {
       api: galleryApi!, components: components!, feeds, canPreview,
       forma: galleryForma,
-      ondelete: () => { homeRevision++; },
+      ondelete: () => { lastRenders.clear(); homeRevision++; },
       show: shown => {
         if (requestedAt === revision) replaceCanvas({ spec: shown, mode: $context?.mode });
       }
     };
   });
-  let homeRead = $state('');
   let latestDrawing: Spec | undefined;
-  let readController: AbortController | undefined;
 
-  $effect(() => {
-    homeRevision;
-    const gallery = galleryApi;
-    const pin = $canvasPin;
-    restored = undefined;
-    homeRead = '';
-    latestDrawing = undefined;
-    if (!gallery || !pin) return;
-    const controller = new AbortController();
-    readController = controller;
-    void readHome(gallery, controller.signal).then(item => {
-      if (controller.signal.aborted) return;
-      restored = item && admittedHome(item, pin, canPreview);
-      homeRead = '';
-    }).catch(() => {
-      if (!controller.signal.aborted) homeRead = 'The last drawing could not be restored. Chat and tools are still available.';
-    });
-    return () => controller.abort();
-  });
-
-  async function saveRendering(next: Spec) {
+  async function saveRendering(next: Spec, mode: ChatMode, from?: string) {
     // ChatPanel publishes the final flat spec immediately before this callback.
-    if (pendingTurn?.spec === next) pendingTurn.complete = true;
+    const finished: Drawing = { spec: next, mode, area: from, complete: true, renderedAt: Date.now() };
+    if (pendingTurn?.spec === next) Object.assign(pendingTurn, { complete: true, renderedAt: finished.renderedAt });
     const gallery = galleryApi;
     if (!gallery) return;
     const pin = $canvasPin;
@@ -319,16 +398,16 @@
     saveStatus = { gallery, message: 'Saving private candidate…' };
     try {
       if (!canPreview(next)) throw new Error('The reply used an unavailable component. Ask for a view using the current canvas catalog.');
-      const saved = await gallery.saveCandidate(next);
+      if (from !== undefined) lastRenders.set(from, finished);
+      const saved = await gallery.saveCandidate(next, from === undefined ? undefined : { id: from, label: lookOf(from).label });
       if (gallery === galleryApi && latestDrawing === next) {
         if (!sameJson(saved.spec, next)) throw new Error('Saved drawing differs.');
         saveStatus = { gallery, message: `Saved “${saved.name}” to your private candidates.` };
         galleryRevision += 1;
         if (pin && pin === $canvasPin) {
           readController?.abort();
-          restored = undefined;
-          homeRead = '';
-          restored = admittedHome(saved, pin, canPreview);
+          homeItem = saved;
+          homeRead = 'done';
         }
       }
     } catch (reason) {
@@ -380,8 +459,8 @@
       links.push({ id, label, href });
     }
     if (session) {
-      if (chat) add('chat', () => void dock.expand(), 'Chat');
-      if (picker) add('settings', () => topBar.showSettings(), 'Settings');
+      if (chat) add('chat', () => void dock?.expand(), 'Chat');
+      if (picker) add('settings', () => topBar.showSettings(), 'Preferences');
       if (galleryApi) {
         add('gallery', () => openTools('candidates'), 'My candidates');
         add('catalog', () => openTools('catalog'), 'Shared catalog');
@@ -389,23 +468,73 @@
       for (const { id, label } of services) add(id, () => openTools(id), label);
       if ($provisioning) add('provision', () => openTools('provision'), 'Workspace provisioning');
       for (const surface of $workspaceSurfaces ?? []) {
-        const { name, schema } = surface;
+        const { name } = surface;
         const tab = surfaceTabs.find(item => item.id === name);
         if (tab) {
           if (tab.available) add(tab.id, () => openTools('surface', tab.id), tab.label);
         } else if (name === 'browser.desktop') {
           if ($desktopDeclared) add(name, () => topBar.showSettings(), 'Desktop settings');
-        } else if (chat && surface.canvas) {
-          const subject = name.replace(/[_.-]+/gu, ' ');
-          add(`render-${name}`, () => {
-            composer.prepareView(name, schema);
-            void dock.expand();
-          }, `Render ${subject} in chat`);
         }
       }
     }
     links.push({ id: 'compliance', href: '/compliance', label: 'Compliance' });
+    // A drawing can point at an area. The link opens it only on the person's own press.
+    for (const { items } of sections) {
+      for (const { id } of items) navigation.set(`#area-${id}`, () => pickMenu(id));
+    }
     return { spec: workspaceFrame('Workspace features', links), navigation };
+  });
+
+  // Every sealed surface this caller can open. One that declares reads and is
+  // granted none of them would open onto nothing, so it is not offered.
+  const openable = $derived.by(() => {
+    const declared = new Map(($workspaceSurfaces ?? []).map(surface => [surface.name, surface.reads]));
+    return ($areas?.areas ?? []).filter(item => item.reads.length || !declared.get(item.name));
+  });
+  const sections = $derived.by(() => {
+    if (!session) return [];
+    const items = new Map<string, string | undefined>(openable.map(item => [item.name, item.goal]));
+    if (chat) items.set('chat', 'Ask for anything here');
+    for (const tab of surfaceTabs) if (tab.available) items.set(tab.id, tab.label);
+    if (galleryApi) items.set('gallery', 'Your saved drawings and the shared ones');
+    if ($desktopDeclared && $desktopState?.mode === 'on_demand') items.set('browser.desktop', 'Open the live desktop');
+    return menuOf([...items].map(([id, hint]) => ({ id, hint })));
+  });
+  function pickMenu(id: string) {
+    const tab = surfaceTabs.find(item => item.id === id && item.available);
+    const picked = openable.find(item => item.name === id);
+    if (id === 'chat') void dock?.expand();
+    else if (id === 'gallery') openTools('candidates');
+    else if (id === 'browser.desktop') session?.openDesktop();
+    else if (tab) openTools('surface', tab.id);
+    else if (picked) void openArea(picked);
+  }
+  const shownArea = $derived(area?.name ?? (drawing ? drawing.area : homeItem && restored ? areaOf(homeItem) : undefined));
+  setAreaMenu(() => ({
+    sections, current: desktopOpen ? 'browser.desktop' : shownArea,
+    loading: !!session && !$areas?.areas && !$areas?.error, error: $areas?.areas ? '' : $areas?.error ?? '',
+    pick: pickMenu, retry: () => void session?.readAreas()
+  }));
+  setAreaStatus(() => {
+    const again = openable.find(item => item.name === shownArea);
+    return {
+      label: shownArea ? lookOf(shownArea).label : drawing ? 'Drawing from the chat' : `Last render${homeItem ? `: ${homeItem.name}` : ''}`,
+      renderedAt: drawing ? drawing.renderedAt : !area && homeItem ? Date.parse(homeItem.created_at) : undefined,
+      working: areaWorking, problem: areaProblem,
+      again: again && (() => void openArea(again))
+    };
+  });
+  const suggestions = $derived(suggestionsFor(openable));
+
+  // Someone with nothing rendered yet gets the quick start, rendered like
+  // everything else. It is asked for once and never over something they picked.
+  let welcomed = false;
+  $effect(() => {
+    if (welcomed || homeItem !== null || homeRead !== 'done' || !composer || !$catalog?.components) return;
+    const quickstart = openable.find(item => item.name === 'quickstart');
+    if (!quickstart) return;
+    welcomed = true;
+    untrack(() => { if (!area && !drawing && !desktopOpen) void openArea(quickstart); });
   });
 </script>
 {#snippet settings()}
@@ -422,6 +551,14 @@
 <div class="page" bind:this={page} class:actualSize style:--nav-h="{navSpec ? navHeight : 0}px" style:--top-h="{topHeight}px">
   <div class="header" bind:clientHeight={topHeight}>
     <TopBar bind:this={topBar} title="Workspace" onhome={home} bind:open={pickerOpen} children={session ? settings : undefined} />
+    <JsonUIProvider>
+      <Renderer {registry} spec={{ root: 'areas', elements: { areas: { type: 'AreaMenu', props: {} } } }} />
+    </JsonUIProvider>
+    {#if !desktopOpen && (area || drawing || restored)}
+      <JsonUIProvider>
+        <Renderer {registry} spec={{ root: 'status', elements: { status: { type: 'AreaStatus', props: {} } } }} />
+      </JsonUIProvider>
+    {/if}
     {#if session}
       <!-- Trusted shell, host catalog only: generated specs cannot reach it. -->
       <JsonUIProvider>
@@ -443,7 +580,7 @@
         {:else if views.canvas && components?.length}
           <svelte:boundary>
             <Canvas spec={views.canvas} {components} {feeds} {forma} actions={$catalog?.actions}
-              label={drawing ? 'Canvas' : 'Last drawing'} navigation={drawing ? undefined : workspace.navigation}
+              label={drawing ? 'Canvas' : 'Last drawing'} navigation={workspace.navigation}
               invokePlugin={session && drawing?.complete ? session.call.bind(session) : undefined} />
             {#snippet failed()}<p role="alert">The drawing could not be displayed.</p>{/snippet}
           </svelte:boundary>
@@ -451,8 +588,14 @@
           <p class="panel" role="alert">Canvas and gallery unavailable: {$catalog.error}</p>
         {:else if drawing}
           <p class="panel" role="status">Loading the sealed catalog for the canvas…</p>
-        {:else if homeRead}
-          <p role="status">{homeRead}</p>
+        {:else if area}
+          <p class="panel waiting" role="status">{areaWorking ? `Rendering ${lookOf(area.name).label} from live data…` : areaProblem}</p>
+        {:else if homeRead === 'failed' || (homeItem && $canvasPin && components?.length)}
+          <p class="panel waiting" role="status">Your last render could not be shown. Pick any area above to render it now.</p>
+        {:else if session && homeItem !== null}
+          <p class="panel waiting" role="status">Loading your last render…</p>
+        {:else if session}
+          <p class="panel waiting" role="status">Nothing rendered yet. Pick any area above.</p>
         {/if}
       </div>
     {/key}
@@ -467,8 +610,6 @@
             <span aria-live="polite">{newUi ? 'New UI available' : ''}</span>
           </button>
           <button type="button" onclick={() => { actualSize = !actualSize; }}>{actualSize ? 'Fit desktop' : 'Actual size'}</button>
-        {:else if $desktopDeclared && $desktopState?.mode === 'on_demand'}
-          <button type="button" onclick={() => session?.openDesktop()}>Desktop</button>
         {/if}
         {#if desktopOpen || fullscreen}
           <button type="button" onclick={toggleFullscreen}>{fullscreen ? 'Exit fullscreen' : 'Fullscreen'}</button>
@@ -573,7 +714,7 @@
   {#if chat}
     <ChatDock bind:this={dock} bind:size={chatSize} title="Chat" bottom="{navSpec ? navHeight : 0}px" top="{topHeight}px">
       {#if session}
-        <ChatPanel bind:this={composer} {session} currentCanvas={!drawing || drawing.complete ? spec : undefined} onview={showTurn} oncomplete={saveRendering} ondiscard={discardPreview} />
+        <ChatPanel bind:this={composer} {session} {suggestions} currentCanvas={!drawing || drawing.complete ? spec : undefined} onview={showTurn} oncomplete={saveRendering} ondiscard={discardPreview} />
       {:else}
         <p class="placeholder">Not connected yet.</p>
       {/if}
@@ -602,6 +743,7 @@
     z-index: 0;
   }
   .generated { overflow: auto; padding-bottom: 5rem; }
+  .waiting { width: fit-content; margin: 2rem auto; font-weight: 700; }
   .actualSize { --desktop-unit: 1px; --desktop-overflow: auto; --desktop-align: start; }
   .tools {
     position: fixed;

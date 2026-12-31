@@ -25,6 +25,7 @@ import { ReceiptError, type Door, type Receipt } from '../door/types';
 import { createContext } from 'svelte';
 import { provisioningFor } from './provisioning';
 import { parseWorkspaceSurfaces, parseCanvasPin, type WorkspaceSurface } from './home';
+import { parseAreas, type Area } from './areas';
 import {
   CONFIRMATIONS_PLUGIN, CONFIRMATIONS_TAG, DECIDE_METHOD, decisionArguments, parseConfirmations,
   type Decision, type Proposal
@@ -65,6 +66,7 @@ export type SessionStatus = 'disconnected' | 'connecting' | 'live' | 'stopped' |
 type CatalogState = { components?: SealedComponent[]; actions?: SealedAction[]; error?: string };
 type Context = { mode: ChatMode; allowed: ChatMode[]; project: string; labels?: Partial<Record<ChatMode, string>> };
 type Activity = 'turn' | 'context' | 'model';
+export type AreaList = { areas?: Area[]; error?: string };
 
 // Only a terminal refusal proves a write had no effect. A transport failure,
 // outcome_unknown, or a malformed completed receipt needs a fresh read.
@@ -210,6 +212,10 @@ export class Session {
     this.mountedCatalog.set(undefined);
     this.canvasPinBox.set(undefined);
   }
+  private areasBox = writable<AreaList>({});
+  /** The sealed surfaces this caller's grants let it open. */
+  readonly areas = readonly(this.areasBox);
+  private areasRead?: AbortController;
   private workspaceNameBox = writable<string | undefined>();
   readonly workspaceName = readonly(this.workspaceNameBox);
   private desktopConfigureBox = writable<boolean | undefined>(undefined);
@@ -332,6 +338,57 @@ export class Session {
       throw new ReceiptError(receipt, 'The decision returned no disposition. Check the receipt before acting again.');
     }
     return disposition;
+  }
+
+  /**
+   * Follow the one schema the homepage waits for. The feed of every plugin
+   * delivers it last or nearly so, and the menu and last drawing cannot wait
+   * for the rest. A new schema frame means a reseal, so the areas are read again.
+   */
+  watchAreas(): () => void {
+    const controller = new AbortController();
+    void this.readAreas();
+    void this.followCanvas(controller.signal);
+    return () => {
+      controller.abort();
+      this.areasRead?.abort();
+    };
+  }
+
+  private async followCanvas(signal: AbortSignal) {
+    let schema = '';
+    for (let retries = 0; !signal.aborted && retries <= MAX_RECONNECTS;) {
+      try {
+        for await (const frame of this.subscribeFeed(['json_render'], signal)) {
+          if (signal.aborted) return;
+          if (frame.kind === 'heartbeat' || frame.kind === 'update') retries = 0;
+          if (frame.plugin_id !== 'json_render' || !frame.schema || !frame.schema_hash || !frame.catalog_hash) continue;
+          this.canvasPinBox.set(parseCanvasPin(frame.value));
+          if (schema && schema !== frame.schema_hash) void this.readAreas();
+          schema = frame.schema_hash;
+        }
+      } catch (error) {
+        // The feed of every plugin still carries this schema.
+        if (signal.aborted || !isRetryable(error)) return;
+      }
+      retries += 1;
+      await waitForReconnect(retries, signal);
+    }
+  }
+
+  /** The surfaces come back already filtered by this caller's current grants. */
+  async readAreas(): Promise<void> {
+    this.areasRead?.abort();
+    const controller = this.areasRead = new AbortController();
+    this.areasBox.update(({ areas }) => ({ areas }));
+    try {
+      const receipt = await this.call('json_render', 'get_generator_context', { include_surfaces: true }, controller.signal);
+      if (controller.signal.aborted) return;
+      if (receipt.outcome !== 'completed' || receipt.error) throw new ReceiptError(receipt, 'No completed surface receipt.');
+      this.areasBox.set({ areas: parseAreas(inner(receipt)) });
+    } catch {
+      if (!controller.signal.aborted) this.areasBox.update(({ areas }) => ({ areas, error: 'The areas could not be read.' }));
+    }
   }
 
   /** Subscribe to the mounted private desktop publication. Chat frames cannot update it. */
@@ -881,9 +938,17 @@ export class Session {
 
   sendTurn(send: (mode: ChatMode) => Promise<void>) {
     return this.exclusive('turn', async () => {
-      const generation = this.generation;
-      const mode = await this.turnMode();
-      if (generation !== this.generation) throw new Error('Chat picker changed before sending.');
+      let generation = this.generation;
+      let mode = await this.turnMode().catch((error: unknown) => {
+        if (generation === this.generation) throw error;
+      });
+      if (generation !== this.generation) {
+        // The picker schema can arrive after the page is usable. Read the saved
+        // mode once more under it rather than turning the person away.
+        generation = this.generation;
+        mode = await this.turnMode();
+      }
+      if (!mode || generation !== this.generation) throw new Error('Chat picker changed before sending.');
       await send(mode);
     });
   }

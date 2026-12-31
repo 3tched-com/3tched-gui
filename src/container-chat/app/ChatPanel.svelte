@@ -3,14 +3,19 @@
   import { defineRegistry, JsonUIProvider, Renderer, schema } from '@json-render/svelte';
   import { z } from 'zod';
   import ChatModeControl from '../shell/ChatModeControl.svelte';
+  import ChatSuggestions from './ChatSuggestions.svelte';
 
   const composerCatalog = defineCatalog(schema, { components: {
     ChatModeControl: {
       props: z.strictObject({}),
       description: 'Choose the saved chat mode from the current identity’s admitted modes.'
+    },
+    ChatSuggestions: {
+      props: z.strictObject({}),
+      description: 'Questions a new visitor can press, each about something the current identity can read.'
     }
   }, actions: {} });
-  const { registry } = defineRegistry(composerCatalog, { components: { ChatModeControl } });
+  const { registry } = defineRegistry(composerCatalog, { components: { ChatModeControl, ChatSuggestions } });
 </script>
 
 <script lang="ts">
@@ -21,18 +26,28 @@
   import { doorChatTransport } from '../../chat/door-chat-http';
   import type { ChatMode } from '../../chat/chat-mode';
   import { setDesktopSession, type Session } from './session';
+  import { areaRequest, lookOf, setSuggestions, type Area } from './areas';
+  import Icon from '../shell/Icon.svelte';
   import { stateFrame, statusLabel, turnMeta, turnStatus } from './render-stream';
 
-  let { session, onview, oncomplete, ondiscard, currentCanvas }: {
+  let { session, onview, oncomplete, ondiscard, currentCanvas, suggestions = [] }: {
     session: Session;
+    suggestions?: string[];
     currentCanvas?: Spec;
-    onview: (spec: Spec, mode: ChatMode, messageId: string) => void;
-    oncomplete: (spec: Spec, mode: ChatMode) => void;
+    /** `area` names the sealed surface a menu pick asked for; `final` marks the finished drawing. */
+    onview: (spec: Spec, mode: ChatMode, messageId: string, area?: string, final?: boolean) => void;
+    oncomplete: (spec: Spec, mode: ChatMode, area?: string) => void;
     ondiscard?: (messageId: string) => void;
   } = $props();
   setDesktopSession(() => session);
   const active = $derived(session.active);
   let turnMode: ChatMode | undefined;
+  let turnArea: string | undefined;
+  let drawn = false;
+  let running: Promise<void> | undefined;
+  let picks = 0;
+  // A menu pick shows in the conversation as its area, not as the request it sent.
+  const areaRequests = new Map<string, ReturnType<typeof lookOf>>();
   let disposed = false;
   const designInstructions = new Set<string>();
   let submitted = '';
@@ -65,20 +80,14 @@
         // The final flat drawing supersedes any incomplete or repaired preview.
         // Publish before send() clears turnMode, even when Svelte batches both.
         if (turnMode === 'ui_render') designInstructions.add(submitted);
-        onview(spec, turnMode, message.id);
-        oncomplete(spec, turnMode);
+        drawn = true;
+        onview(spec, turnMode, message.id, turnArea, true);
+        oncomplete(spec, turnMode, turnArea);
       }
     },
   });
   onDestroy(() => { disposed = true; void chat.stop(); });
   let text = $state('');
-  export function prepareView(name: string, schemaName: string) {
-    // Surface metadata is not an instruction. Leave the request visible for
-    // review and never post it, change chat mode, or overwrite an unsent draft.
-    const request = `Design a canvas for ${name} (${schemaName}). Use the mounted purpose and readable data where relevant. Do not change anything.`;
-    if (!text.trim()) text = request;
-    else if (!text.includes(request)) text += `\n${request}`;
-  }
   const busy = $derived(!!$active || chat.status === 'submitted' || chat.status === 'streaming');
   const latest = $derived(chat.messages.at(-1));
   const meta = $derived(latest?.role === 'assistant' ? turnMeta(latest.metadata) : null);
@@ -88,26 +97,58 @@
     if (chat.status !== 'streaming' || message?.role !== 'assistant') return;
     const spec = buildSpecFromParts(message.parts);
     const mode = turnMode;
-    if (spec?.elements[spec.root] && mode) untrack(() => onview(spec, mode, message.id));
+    if (spec?.elements[spec.root] && mode) untrack(() => onview(spec, mode, message.id, turnArea));
   });
 
-  async function send() {
-    const message = text.trim();
-    if (busy || !message) return;
-    sendError = '';
+  async function post(message: string, area?: Area) {
+    drawn = false;
     try {
       await session.sendTurn(async mode => {
         if (disposed) return;
         if (session.mode !== mode) throw new Error('Chat context changed before sending.');
         turnMode = mode;
+        turnArea = area?.name;
         submitted = message;
-        if (text.trim() === message) text = '';
+        if (area) areaRequests.set(message, lookOf(area.name));
+        else if (text.trim() === message) text = '';
         await chat.sendMessage({ text: message });
       });
+    } finally { turnMode = turnArea = undefined; }
+  }
+
+  async function send(message = text.trim()) {
+    if (busy || !message) return;
+    sendError = '';
+    try {
+      await (running = post(message));
     } catch (error) {
       sendError = (error as Error).message;
-    } finally { turnMode = undefined; }
+    }
   }
+
+  /**
+   * Render one area from its sealed surface, in the chat mode already chosen.
+   * A second pick replaces the first; only the newest one is worth finishing.
+   */
+  export async function renderArea(area: Area): Promise<'drawn' | 'answered' | 'replaced'> {
+    const pick = ++picks;
+    if (running) {
+      await chat.stop();
+      await running.catch(() => {});
+    }
+    if (disposed || pick !== picks) return 'replaced';
+    sendError = '';
+    // The last area's design wishes are not this one's.
+    designInstructions.clear();
+    await (running = post(areaRequest(area), area));
+    if (drawn) return 'drawn';
+    if (disposed || pick !== picks) return 'replaced';
+    if (chat.error) throw new Error(chat.error.message || 'The chat request failed.');
+    return 'answered';
+  }
+
+  const asked = $derived(chat.messages.some(m => m.role === 'user' && !areaRequests.has(getTextFromParts(m.parts))));
+  setSuggestions(() => ({ items: asked ? [] : suggestions, disabled: busy, ask: question => void send(question) }));
 </script>
 
 <div class="chat">
@@ -115,8 +156,11 @@
     <ol class="msgs" role="log" aria-live="polite" aria-label="Conversation">
       {#each chat.messages as m (m.id)}
         {@const prose = getTextFromParts(m.parts)}
+        {@const picked = m.role === 'user' ? areaRequests.get(prose) : undefined}
         <li class={m.role}>
-          {#if m.role === 'user' && m.parts[0]?.type === 'text' && m.parts[1]?.type === 'text'}
+          {#if picked}
+            <p class="bubble pick"><Icon name={picked.icon} /> {picked.label}</p>
+          {:else if m.role === 'user' && m.parts[0]?.type === 'text' && m.parts[1]?.type === 'text'}
             <div class="bubble">
               {m.parts[0].text}
               <details><summary>{m.parts[1].text.split(' (')[0]}</summary><pre>{m.parts[1].text}</pre></details>
@@ -131,6 +175,9 @@
         </li>
       {/each}
     </ol>
+    <JsonUIProvider>
+      <Renderer {registry} spec={{ root: 'suggestions', elements: { suggestions: { type: 'ChatSuggestions', props: {} } } }} />
+    </JsonUIProvider>
     {#if phase}<p class="display busy" role="status">{statusLabel(phase, meta?.model)}</p>{/if}
     {#if sendError || chat.error}
       <p class="err" role="alert">{sendError || chat.error?.message || 'The chat request failed.'}</p>
@@ -139,9 +186,9 @@
   <JsonUIProvider>
     <Renderer {registry} spec={{ root: 'mode', elements: { mode: { type: 'ChatModeControl', props: {} } } }} />
   </JsonUIProvider>
-  <form onsubmit={(e) => { e.preventDefault(); send(); }}>
+  <form onsubmit={(e) => { e.preventDefault(); void send(); }}>
     <textarea bind:value={text} rows="1" aria-label="Message" placeholder="Type your question…"
-      onkeydown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}></textarea>
+      onkeydown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }}></textarea>
     <button type="submit" class="display" aria-label="Send" disabled={busy}>Pow!</button>
   </form>
 </div>
@@ -154,6 +201,7 @@
   .bubble { margin: 0; max-width: min(85%, 68ch); padding: 0.6rem 0.75rem; border: 3px solid var(--ink); font-weight: 700; line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; }
   .assistant .bubble { background: var(--paper); border-radius: 14px 14px 14px 2px; box-shadow: 3px 3px 0 var(--ink); }
   .user .bubble { background: var(--pop-yellow); border-radius: 14px 14px 2px 14px; box-shadow: -3px 3px 0 var(--ink); }
+  .pick { display: inline-flex; align-items: center; gap: .4rem; }
   .busy { margin: 0 0.75rem 0.4rem; }
   .err { margin: 0 0.75rem 0.4rem; color: var(--pop-red); font-weight: 700; }
   summary { cursor: pointer; font-weight: normal; }

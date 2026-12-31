@@ -64,7 +64,7 @@ it('keeps chat and the pinned picker mounted through a slow, refused catalog and
     render(ContainerChat, { openChat: true });
     const input = await screen.findByRole('textbox', { name: 'Message' });
     fireEvent.input(input, { target: { value: 'Keep this draft' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Preferences' }));
     expect(await screen.findByRole('radio', { name: 'Personal' })).toBeChecked();
     expect(screen.queryByRole('region', { name: 'Candidate gallery' })).toBeNull();
 
@@ -137,7 +137,7 @@ it('refreshes failed discovery on drawer reopen and reconciles a single model wr
     render(Desktop, { session, openChat: true });
     const input = await screen.findByRole('textbox', { name: 'Message' });
     fireEvent.input(input, { target: { value: 'Unsent draft' } });
-    const toggle = screen.getByRole('button', { name: 'Settings' });
+    const toggle = screen.getByRole('button', { name: 'Preferences' });
     expect(discovery).toBe(0);
     fireEvent.click(toggle);
     expect(await screen.findByText(/Providers offline/)).toHaveTextContent(/reopen/i);
@@ -234,7 +234,7 @@ it('keeps the active project context while options load and only presents the gr
     expect(screen.queryByRole('radio', { name: 'Control plane' })).toBeNull();
     expect(screen.queryByRole('radio', { name: 'Not admitted' })).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Preferences' }));
     expect(screen.queryByRole('button', { name: 'Set model' })).toBeNull();
     expect(screen.queryByRole('combobox', { name: 'Provider' })).toBeNull();
     expect(screen.getAllByRole('radio')).toHaveLength(3);
@@ -271,7 +271,7 @@ it('keeps settings a collapsed dropdown that floats over the page, and mode pick
   document.body.append(outside);
   try {
     render(Desktop, { session, openChat: true });
-    const toggle = await screen.findByRole('button', { name: 'Settings' });
+    const toggle = await screen.findByRole('button', { name: 'Preferences' });
     const drawer = document.getElementById(toggle.getAttribute('aria-controls')!)!;
     // Collapsed by default: only the toggle shows, and the dropdown is out of the page flow.
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
