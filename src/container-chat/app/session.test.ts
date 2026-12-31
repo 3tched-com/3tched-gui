@@ -61,7 +61,8 @@ it('coalesces reseals behind one catalog read without starving chat or publishin
     await expect(session.turnMode()).resolves.toBe('personal');
     first.resolve(listed('Obsolete'));
     latest.resolve(listed('Current'));
-    await vi.waitFor(() => expect(published).toEqual(['Current']));
+    // The list is published once for drawings and again with its actions.
+    await vi.waitFor(() => expect([...new Set(published)]).toEqual(['Current']));
 
     reseal.resolve();
     await vi.waitFor(() => expect(reads).toHaveLength(0));
@@ -70,7 +71,7 @@ it('coalesces reseals behind one catalog read without starving chat or publishin
     last.resolve(listed('After unmount'));
     end.resolve();
     await feed;
-    expect(published).toEqual(['Current']);
+    expect([...new Set(published)]).toEqual(['Current']);
   } finally {
     abort.abort();
     reseal.resolve();
