@@ -780,7 +780,7 @@
     inset: var(--top-h) 0 var(--nav-h);
     z-index: 0;
   }
-  .generated { overflow: auto; padding-bottom: 5rem; }
+  .generated { overflow: auto; padding-bottom: 5rem; scroll-padding-bottom: 5rem; }
   .waiting { width: fit-content; margin: 2rem auto; font-weight: 700; }
   .actualSize { --desktop-unit: 1px; --desktop-overflow: auto; --desktop-align: start; }
   .tools {
