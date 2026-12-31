@@ -35,6 +35,7 @@ async function artifacts(spec: Spec) {
   const spec = JSON.parse(${data});
 </script>
 <JsonUIProvider initialState={{ plugins: feeds }}><Renderer {spec} {registry} /></JsonUIProvider>`;
+  // Static import would put the compiler on the first-paint bundle.
   const { compile } = await import('svelte/compiler');
   const output = compile(svelte_source, { filename: 'Candidate.svelte', generate: 'client' });
   // Gallery text accepts LF but not the compiler's indentation tabs.
