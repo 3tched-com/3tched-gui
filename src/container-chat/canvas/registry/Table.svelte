@@ -21,4 +21,4 @@
     </tbody>
   </table>
 </div>
-<style>.tbl { border-collapse: collapse; width: 100%; box-sizing: border-box; box-shadow: none; margin-top: 0.5rem; } th, td { border: 2px solid var(--ink); padding: 0.35rem 0.6rem; text-align: left; } th { background: var(--pop-yellow); }</style>
+<style>.table-scroll { max-width: 100%; overflow-x: auto; } .tbl { overflow-wrap: break-word; border-collapse: collapse; width: 100%; box-sizing: border-box; box-shadow: none; margin-top: 0.5rem; } th, td { border: 2px solid var(--ink); padding: 0.35rem 0.6rem; text-align: left; } th { background: var(--pop-yellow); }</style>

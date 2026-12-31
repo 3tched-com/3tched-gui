@@ -104,7 +104,7 @@ export function menuOf(available: { id: string; hint?: string }[]): MenuSection[
 export function areaRequest(area: Area): string {
   const { label } = lookOf(area.name);
   const ask = `Render the ${label} area: ${area.name} (${area.schema}). Read its live data first and show only what those reads return. ` +
-    'Say plainly what could not be read. Do not change anything.' +
+    'Say in plain words what could not be read. Do not change anything.' +
     (area.forms.length
       ? " Below the live data place this area's form. Leave submitting to me."
       : '');

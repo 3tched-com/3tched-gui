@@ -8,6 +8,7 @@
   import { stripCapabilities } from '../catalog/runnable';
   import { ReceiptError } from '../door/types';
   import { admitActions, filledArguments, isInvocation, type InvokePlugin, type SealedAction } from './actions';
+  import { withLocalTimes } from './local-times';
   import { comicComponents } from './registry';
   import { isLocalPath } from './registry/feed-path';
   import { workspaceNavigation, type WorkspaceNavigation } from './registry/Link.svelte';
@@ -56,7 +57,7 @@
     const implemented = Object.fromEntries(Object.entries(comicComponents).filter(([name]) => Object.hasOwn(catalog.data.components, name)));
     return defineRegistry(catalog, { components: implemented as never }).registry;
   });
-  const drawing = $derived(spec && admitActions(spec, catalog.data, !!invokePlugin));
+  const drawing = $derived(spec && withLocalTimes(admitActions(spec, catalog.data, !!invokePlugin)));
   const unavailable = $derived(registry && drawing && Object.values(drawing.elements).some(el => !Object.hasOwn(registry, el.type)));
 
   let pending = $state(false);
