@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { CatalogOperation } from '../door/types';
 
 /**
@@ -8,6 +9,15 @@ import type { CatalogOperation } from '../door/types';
 /** Runnable exactly when the backend flags it `currently_granted`. */
 export function isRunnable(op: CatalogOperation): boolean {
   return op.currently_granted === true;
+}
+
+const sealedMethods = z.object({ methods: z.record(z.string(), z.object({ required_capability: z.string().nullish() })) });
+
+/** The methods of one sealed schema that a caller holding these capabilities may run. */
+export function runnableMethods(schema: unknown, held: readonly unknown[]): Set<string> {
+  const { methods } = sealedMethods.parse(schema);
+  return new Set(Object.entries(methods)
+    .filter(([, { required_capability: needed }]) => !needed || held.includes(needed)).map(([method]) => method));
 }
 
 /** Keys that carry capability or grant information. Never rendered. */

@@ -1,6 +1,4 @@
 import { z } from 'zod';
-import { parseMountedCatalog } from '../../chat/mounted-catalog-contract';
-import { isRunnable } from '../catalog/runnable';
 import type { Receipt } from '../door/types';
 
 /** The sealed media_player operations a person can press (the list is how they are offered). */
@@ -52,14 +50,6 @@ export interface PlayerChoice {
   label: string;
   target: PlayerTarget;
   actions: PlayerAction[];
-}
-
-/** The media_player methods the mounted catalog marks runnable for this caller, `list` included. */
-export function permittedPlayerMethods(catalog: unknown): Set<string> {
-  const { views } = parseMountedCatalog(catalog, 'media_player');
-  const plugin = views.flatMap(view => view.plugins).find(entry => entry.plugin_id === 'media_player');
-  return new Set(['list', ...ACTIONS].filter(method =>
-    plugin?.operations.some(operation => operation.method === method && isRunnable(operation))));
 }
 
 /** The choices exactly as listed, each limited to what the catalog permits. A malformed list is refused whole. */

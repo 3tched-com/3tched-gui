@@ -1,6 +1,4 @@
 import { z } from 'zod';
-import { parseMountedCatalog } from '../../chat/mounted-catalog-contract';
-import { isRunnable } from '../catalog/runnable';
 import type { Receipt } from '../door/types';
 
 /** The five scope labels, verbatim (requirements 2.3a). */
@@ -25,20 +23,16 @@ const binding = z.object({
 });
 const ownResources = z.object({ resources: z.object({ host_services: z.array(binding) }) });
 
-/**
- * Authority first: only the service operations the mounted catalog marks currently granted, and
- * only the caller's own enabled host bindings. Nothing hidden is ever listed or matched.
- */
-export function permittedServices(catalog: unknown, resources: unknown): AdminService[] {
-  const { views } = parseMountedCatalog(catalog, 'service');
-  const plugin = views.flatMap(view => view.plugins).find(entry => entry.plugin_id === 'service');
-  if (!plugin) return [];
-  const actions = ACTIONS.filter(method =>
-    plugin.operations.some(operation => operation.method === method && isRunnable(operation)));
-  if (!actions.length) return [];
+/** The caller's own host services with an enabled binding. Nothing hidden is ever listed. */
+export function boundServices(resources: unknown): string[] {
   const { resources: { host_services } } = ownResources.parse(resources);
-  const names = [...new Set(host_services.filter(entry => entry.state === 'enabled').map(entry => entry.service))];
-  return names.sort().map(name => ({ name, scope: 'Backend host', actions: [...actions] }));
+  return [...new Set(host_services.filter(entry => entry.state === 'enabled').map(entry => entry.service))].sort();
+}
+
+/** Authority first: only the service operations the caller may run now. */
+export function permittedServices(names: string[], runnable: Set<string>): AdminService[] {
+  const actions = ACTIONS.filter(method => runnable.has(method));
+  return actions.length ? names.map(name => ({ name, scope: 'Backend host', actions: [...actions] })) : [];
 }
 
 /** Exactly the matching permitted services; more than one means the caller must choose. */

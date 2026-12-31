@@ -7,10 +7,11 @@ import { parseSealComment, parseSeals, parseSealsSurface, type SealComment, type
 import { parseLivelog, parseLivelogSurface, type LivelogPage } from '../shell/livelog';
 import { parseRoutingSurface, routingReader } from '../shell/routing';
 import { parseGrantSurface } from '../shell/grants';
-import { permittedServices, type AdminService, type ServiceAction } from '../shell/services';
+import { runnableMethods } from '../catalog/runnable';
+import { boundServices, permittedServices, type AdminService, type ServiceAction } from '../shell/services';
 import { disableChange, parseAccess, type NativeAccess } from '../shell/nativeAccess';
 import {
-  parseChoices, permittedPlayerMethods, playerCode,
+  parseChoices, playerCode,
   type PlayerAction, type PlayerChoice, type PlayerCode, type PlayerTarget
 } from '../shell/players';
 
@@ -835,16 +836,19 @@ export class Session {
 
   /** The backend services this caller may manage, filtered by authority before anything is shown. */
   async adminServices(signal?: AbortSignal): Promise<AdminService[]> {
-    let catalog: Receipt;
-    try {
-      catalog = await this.call('fuse', 'get_catalog', { plugin: 'service' }, signal);
-    } catch (reason) {
-      // No mounted service authority: there is nothing to offer, and nothing hidden is named.
-      if (reason instanceof ReceiptError && reason.receipt.outcome === 'refused') return [];
-      throw reason;
+    const names = boundServices(inner(await this.call('identity_sled', 'get_own_desktop_resources', {}, signal)));
+    return names.length ? permittedServices(names, await this.runnable('service', signal)) : [];
+  }
+
+  /** What the caller may run of one mounted plugin: its sealed methods against the capabilities held now. */
+  private async runnable(plugin: string, signal?: AbortSignal): Promise<Set<string>> {
+    const { held_capabilities: held } = inner(await this.call('identity_sled', 'get_own_identity', {}, signal));
+    for await (const frame of this.subscribeFeed([plugin], this.live(signal))) {
+      if (frame.plugin_id === plugin && frame.schema) return runnableMethods(frame.value, Array.isArray(held) ? held : []);
+      // The first frames hold the schema of every plugin that is mounted.
+      if (frame.kind === 'heartbeat') break;
     }
-    const resources = await this.call('identity_sled', 'get_own_desktop_resources', {}, signal);
-    return permittedServices(inner(catalog), inner(resources));
+    return new Set();
   }
 
   /** One service request through the shared admission path. The receipt is returned, never retried. */
@@ -860,19 +864,16 @@ export class Session {
 
   /** The native players this caller may see, with only the actions the mounted catalog permits. */
   async nativePlayers(signal?: AbortSignal): Promise<PlayerListing> {
-    let catalog: Receipt;
+    let receipt: Receipt;
     try {
-      catalog = await this.call('fuse', 'get_catalog', { plugin: 'media_player' }, signal);
+      receipt = await this.playerReceipt('list', {}, signal);
     } catch (reason) {
-      // No mounted player authority: there is nothing to offer.
-      if (reason instanceof ReceiptError && reason.receipt.outcome === 'refused') return { choices: [] };
+      // No player authority is mounted for this caller: there is nothing to offer.
+      if (['NOT_FOUND', 'PERMISSION_DENIED'].includes(subscriptionCode(reason))) return { choices: [] };
       throw reason;
     }
-    const permitted = permittedPlayerMethods(inner(catalog));
-    if (!permitted.has('list')) return { choices: [] };
-    const receipt = await this.playerReceipt('list', {}, signal);
     const code = playerCode(receipt);
-    return code ? { code } : { choices: parseChoices(inner(receipt), permitted) };
+    return code ? { code } : { choices: parseChoices(inner(receipt), await this.runnable('media_player', signal)) };
   }
 
   /** One typed player action through the shared admission path. Returned, never retried. */

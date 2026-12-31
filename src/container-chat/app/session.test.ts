@@ -420,3 +420,29 @@ it('clears one thread\'s kept memory through the sealed chat_sdk.ClearMemory and
   callMethod.mockResolvedValueOnce(completed({}));
   await expect(session.clearThreadMemory(thread)).rejects.toThrow('no result');
 });
+
+it('offers only the service actions this caller holds, from the sealed service schema', async () => {
+  const answers: Record<string, unknown> = {
+    get_own_desktop_resources: { resources: { host_services: [
+      { resource_id: 'r', host_id: 'h', service: 'pilot', binding_revision: 1, state: 'enabled' }] } },
+    get_own_identity: { held_capabilities: ['service.inspect'] }
+  };
+  const session = new Session({ callMethod: async (_plugin, method) => completed(answers[method]) }, async function* (plugins) {
+    expect(plugins).toEqual(['service']);
+    yield {
+      kind: 'initial', schema: true, plugin_id: 'service', object_path: '', state_generation: 0n,
+      value: { methods: { inspect: { required_capability: 'service.inspect' }, run: { required_capability: 'service.run' } } }
+    };
+  });
+  expect(await session.adminServices()).toEqual([{ name: 'pilot', scope: 'Backend host', actions: ['inspect'] }]);
+  answers.get_own_desktop_resources = { resources: { host_services: [] } };
+  expect(await session.adminServices()).toEqual([]);
+  session.stop();
+});
+
+it('lists no players when none are mounted for this caller', async () => {
+  const session = new Session({ callMethod: async () => { throw Object.assign(new Error('absent'), { code: 'NOT_FOUND' }); } },
+    () => { throw new Error('Unexpected subscription.'); });
+  expect(await session.nativePlayers()).toEqual({ choices: [] });
+  session.stop();
+});

@@ -1,16 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { describeReceipt, isStale, matchServices, observation, permittedServices, SCOPE_LABELS } from './services';
+import { boundServices, describeReceipt, isStale, matchServices, observation, permittedServices, SCOPE_LABELS } from './services';
+import { runnableMethods } from '../catalog/runnable';
 
-const operation = (method: string, currently_granted: boolean) =>
-  ({ method, call_path: `/call/${method}`, metadata_path: `/meta/${method}`, currently_granted });
-const catalog = (operations: ReturnType<typeof operation>[]) => ({
-  views: [
-    { view_id: 'a', source_catalog_hash: 'h', source_catalog_generation: 1, plugins: [{
-      plugin_id: 'service', object_hash: 'o', schema_hash: 's', schema: {}, operations, state: 'not_requested'
-    }] },
-    { view_id: 'b', source_catalog_hash: 'h', source_catalog_generation: 1, plugins: [] }
-  ]
-});
+const schema = { methods: Object.fromEntries(['init', 'inspect', 'run', 'shutdown'].map(method =>
+  [method, { required_capability: `service.${method}` }])) };
+const runnable = (...methods: string[]) => runnableMethods(schema, methods.map(method => `service.${method}`));
 const resources = (...entries: [string, 'enabled' | 'revoked'][]) => ({
   resources: { host_services: entries.map(([service, state], index) => ({
     resource_id: `r${index}`, host_id: 'h', service, binding_revision: index, state
@@ -20,17 +14,17 @@ const resources = (...entries: [string, 'enabled' | 'revoked'][]) => ({
 describe('backend service administration', () => {
   it('lists only enabled bindings with granted actions, using the verbatim labels', () => {
     const listed = permittedServices(
-      catalog([operation('inspect', true), operation('run', false), operation('shutdown', true)]),
-      resources(['op-desktop-pilot', 'enabled'], ['hidden', 'revoked'])
+      boundServices(resources(['op-desktop-pilot', 'enabled'], ['hidden', 'revoked'])),
+      runnable('inspect', 'shutdown')
     );
     expect(listed).toEqual([{ name: 'op-desktop-pilot', scope: 'Backend host', actions: ['inspect', 'shutdown'] }]);
     expect(SCOPE_LABELS).toHaveLength(5);
   });
 
   it('offers nothing when no action is granted and never matches hidden services', () => {
-    expect(permittedServices(catalog([operation('run', false)]), resources(['a', 'enabled']))).toEqual([]);
-    const listed = permittedServices(catalog([operation('run', true)]),
-      resources(['pilot-a', 'enabled'], ['pilot-b', 'enabled'], ['pilot-c', 'revoked']));
+    expect(permittedServices(boundServices(resources(['a', 'enabled'])), runnable())).toEqual([]);
+    const listed = permittedServices(
+      boundServices(resources(['pilot-a', 'enabled'], ['pilot-b', 'enabled'], ['pilot-c', 'revoked'])), runnable('run'));
     expect(matchServices(listed, 'pilot').map(s => s.name)).toEqual(['pilot-a', 'pilot-b']);
     expect(matchServices(listed, 'pilot-c')).toEqual([]);
   });

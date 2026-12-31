@@ -53,6 +53,14 @@ const subscriptionFetch: typeof fetch = async (input, init) => {
   }), response);
 };
 
+/** gRPC sends an error's text percent-encoded, and the transport hands it on that way. */
+function readable(error: unknown): never {
+  if (error instanceof RpcError) {
+    try { error.message = decodeURIComponent(error.message); } catch { /* It was plain text. */ }
+  }
+  throw error;
+}
+
 export function createDoor(opts: DoorOptions) {
   const transport = new GrpcWebFetchTransport({ baseUrl: opts.baseUrl, format: 'binary', fetchInit: { credentials: 'omit' } });
   const plugins = new PluginServiceClient(transport);
@@ -72,7 +80,7 @@ export function createDoor(opts: DoorOptions) {
           capabilityId: ''
         },
         { timeout: opts.timeoutMs ?? 60_000 }
-      );
+      ).then(call => call, readable);
       const key = 'x-opdbus-operation-id';
       const id = headers[key] ?? trailers[key];
       if (id !== undefined && (typeof id !== 'string' || !id.trim() ||
@@ -111,6 +119,8 @@ export function createDoor(opts: DoorOptions) {
         options
       );
       for await (const c of call.responses) yield toFrame(c);
+    } catch (error) {
+      readable(error);
     } finally {
       // Also release the old mounted cursor when the catalog changes mid-feed.
       controller.abort();
