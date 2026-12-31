@@ -3,6 +3,7 @@
   import { defineRegistry, JsonUIProvider, Renderer, schema } from '@json-render/svelte';
   import { z } from 'zod';
   import ChatModeControl from '../shell/ChatModeControl.svelte';
+  import AnswerRating from './AnswerRating.svelte';
   import ChatSuggestions from './ChatSuggestions.svelte';
 
   const composerCatalog = defineCatalog(schema, { components: {
@@ -13,9 +14,13 @@
     ChatSuggestions: {
       props: z.strictObject({}),
       description: 'Questions a new visitor can press, each about something the current identity can read.'
+    },
+    AnswerRating: {
+      props: z.strictObject({ turn: z.string() }),
+      description: 'Rate one recorded answer as good or bad, so the chatbot learns from it.'
     }
   }, actions: {} });
-  const { registry } = defineRegistry(composerCatalog, { components: { ChatModeControl, ChatSuggestions } });
+  const { registry } = defineRegistry(composerCatalog, { components: { AnswerRating, ChatModeControl, ChatSuggestions } });
 </script>
 
 <script lang="ts">
@@ -157,6 +162,7 @@
       {#each chat.messages as m (m.id)}
         {@const prose = getTextFromParts(m.parts)}
         {@const picked = m.role === 'user' ? areaRequests.get(prose) : undefined}
+        {@const turn = m.role === 'assistant' ? turnMeta(m.metadata)?.rate : undefined}
         <li class={m.role}>
           {#if picked}
             <p class="bubble pick"><Icon name={picked.icon} /> {picked.label}</p>
@@ -171,6 +177,11 @@
             <p class="bubble">View returned on the canvas.</p>
           {:else if turnMeta(m.metadata)?.status === 'complete'}
             <p class="bubble" role="alert">No text or usable canvas was returned.</p>
+          {/if}
+          {#if turn}
+            <JsonUIProvider>
+              <Renderer {registry} spec={{ root: 'rating', elements: { rating: { type: 'AnswerRating', props: { turn } } } }} />
+            </JsonUIProvider>
           {/if}
         </li>
       {/each}
@@ -198,6 +209,7 @@
   .msgs { list-style: none; margin: 0; padding: 0.75rem; overflow: auto; display: flex; flex-direction: column; gap: 0.65rem; min-height: 0; }
   .msgs li { display: flex; }
   .msgs li.user { justify-content: flex-end; }
+  .msgs li.assistant { flex-direction: column; align-items: flex-start; }
   .bubble { margin: 0; max-width: min(85%, 68ch); padding: 0.6rem 0.75rem; border: 3px solid var(--ink); font-weight: 700; line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; }
   .assistant .bubble { background: var(--paper); border-radius: 14px 14px 14px 2px; box-shadow: 3px 3px 0 var(--ink); }
   .user .bubble { background: var(--pop-yellow); border-radius: 14px 14px 2px 14px; box-shadow: -3px 3px 0 var(--ink); }

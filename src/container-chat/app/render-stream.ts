@@ -13,20 +13,23 @@ export type TurnMeta = {
   model?: string;
   provider?: string;
   status?: string;
+  /** The recorded turn's own receipt, which `agents.rate_chat_turn` takes. */
+  rate?: string;
 };
 
 function text(value: unknown): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
 
-/** Finish metadata from the door: model, provider, and receipt status. */
+/** Finish metadata from the door: model, provider, receipt status, and what a rating names. */
 export function turnMeta(value: unknown): TurnMeta | null {
   if (!value || typeof value !== 'object') return null;
   const record = value as Record<string, unknown>;
   const meta: TurnMeta = {
     model: text(record.model),
     provider: text(record.provider),
-    status: text(record.status)
+    status: text(record.status),
+    rate: text(record.rate)
   };
   if (!meta.model && !meta.provider && !meta.status) return null;
   return meta;
