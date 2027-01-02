@@ -53,7 +53,7 @@
 
 <div class="demo-chat-layout">
   <header class="demo-header">
-    <h1>3tched Chat</h1>
+    <h1><span aria-hidden="true">3tched</span><span class="sr-only">Etched</span> Chat</h1>
     <p class="demo-subtitle">Local preview · simulated responses</p>
     <div class="mode-selector">
       <label for="chat-mode">Mode:</label>
