@@ -806,7 +806,7 @@ export class Session {
 
   pickerCall(...[plugin, method, args = {}]:
     | ['threetched', 'PickerOptions']
-    | ['threetched', 'PickerModels' | 'PickerSelection' | 'PickerSelect', Record<string, string>]
+    | ['threetched', 'PickerModels' | 'PickerSelection' | 'PickerSelect' | 'PickerConfigure', Record<string, string>]
     | ['project', 'get_context']
     | ['project', 'select_context', Record<string, string>]) {
     // Rapid drawer toggles share only outstanding reads. A new project or

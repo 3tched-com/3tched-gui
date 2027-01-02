@@ -36,6 +36,48 @@
   let disposed = false;
   onDestroy(() => { disposed = true; });
 
+  // Configure / Reconfigure: providers the sealed PickerOptions marks as
+  // unconfigured or misconfigured, each with the Provider Auth workflow to start.
+  const needsAuth = $derived((options?.providers ?? []).filter(entry =>
+    entry.action && (entry.config_state === 'unconfigured' || entry.config_state === 'misconfigured')));
+  let authBusy = $state(false);
+  let authNote = $state('');
+  let authLink = $state('');
+  let authCode = $state('');
+  let credentialFor = $state('');
+  let credential = $state('');
+
+  async function configure(entry: PickerOptions['providers'][number], secret?: string) {
+    if (authBusy) return;
+    authBusy = true;
+    authNote = entry.action + ' ' + entry.label + '…';
+    authLink = '';
+    authCode = '';
+    try {
+      const args: Record<string, string> = { provider: entry.key };
+      if (secret) args.credential = secret;
+      const body = await session.pickerCall('threetched', 'PickerConfigure', args);
+      if (disposed) return;
+      const status = typeof body.status === 'string' ? body.status : '';
+      authNote = typeof body.message === 'string' ? body.message : '';
+      if (status === 'pending') {
+        authLink = typeof body.verification_uri === 'string' && body.verification_uri.startsWith('https://') ? body.verification_uri : '';
+        authCode = typeof body.user_code === 'string' ? body.user_code : '';
+        credentialFor = '';
+      } else if (status === 'needs_credential') {
+        credentialFor = entry.key;
+      } else if (status === 'saved') {
+        credentialFor = '';
+        options = parsePickerOptions(await session.pickerCall('threetched', 'PickerOptions'));
+      }
+    } catch (error) {
+      if (!disposed) authNote = entry.action + ' failed: ' + (error as Error).message;
+    } finally {
+      credential = '';
+      authBusy = false;
+    }
+  }
+
   // Do not race an earlier drawer's pending mutation. Provider browsing does
   // not otherwise wait for model readback or for the renderer catalog.
   let started = false;
@@ -140,6 +182,37 @@
       <span role="status">{modelNote}</span>
     {/if}
   {/each}
+  {#snippet authRow(entry: PickerOptions['providers'][number])}
+    <span class="auth-row" data-provider-state={entry.config_state}>
+      <span>{entry.label}</span>
+      {#if entry.config_state === 'misconfigured'}<small class="badge" title={entry.reason}>{entry.reason === 'OAuth token expired' ? 'Expired' : 'Needs auth'}</small>{/if}
+      <button type="button" disabled={authBusy || writing} onclick={() => void configure(entry)}>{entry.action}</button>
+    </span>
+  {/snippet}
+  {#if selectable && needsAuth.length}
+    <div data-picker-auth role="group" aria-label="Provider authentication">
+      {#each needsAuth.filter(entry => entry.key === provider || entry.config_state === 'misconfigured') as entry (entry.key)}
+        {@render authRow(entry)}
+      {/each}
+      {#if needsAuth.some(entry => entry.key !== provider && entry.config_state === 'unconfigured')}
+        <details>
+          <summary>Configure another provider</summary>
+          {#each needsAuth.filter(entry => entry.key !== provider && entry.config_state === 'unconfigured') as entry (entry.key)}
+            <div>{@render authRow(entry)}</div>
+          {/each}
+        </details>
+      {/if}
+      {#if credentialFor}
+        <form onsubmit={event => { event.preventDefault(); const entry = needsAuth.find(item => item.key === credentialFor); if (entry && credential) void configure(entry, credential); }}>
+          <label>Credential <input type="password" autocomplete="off" bind:value={credential} /></label>
+          <button type="submit" disabled={authBusy || !credential}>Save</button>
+        </form>
+      {/if}
+      {#if authLink}<a href={authLink} target="_blank" rel="noopener noreferrer">{authLink}</a>{/if}
+      {#if authCode}<output aria-label="Sign-in code">{authCode}</output>{/if}
+      {#if authNote}<span role="status">{authNote}</span>{/if}
+    </div>
+  {/if}
   {#if selectable}
     {#if committed?.model}<output>Current model: {committed.provider} / {committed.model}</output>{/if}
     <button type="button" disabled={!canApply} onclick={commit}>Set model</button>
@@ -148,3 +221,9 @@
     <span role="status">{note}</span>
   {/if}
 </fieldset>
+
+<style>
+  [data-picker-auth] { margin-block: 0.5rem; }
+  .auth-row { display: flex; align-items: center; gap: 0.5rem; margin-block: 0.25rem; }
+  .auth-row .badge { opacity: 0.75; }
+</style>

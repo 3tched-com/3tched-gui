@@ -13,11 +13,25 @@ export interface PickerMode {
   label: string;
 }
 
+export interface PickerAuthAction {
+  extension: string;
+  workflow: string;
+  kind: string;
+  method: string;
+  model_provider: string;
+}
+
 export interface PickerProvider {
   key: string;
   label: string;
   badge?: string;
   description?: string;
+  /** configured, misconfigured or unconfigured. */
+  config_state?: string;
+  reason?: string;
+  /** Configure or Reconfigure. */
+  action?: string;
+  auth_action?: PickerAuthAction;
 }
 
 export interface PickerModels {
@@ -84,7 +98,21 @@ export function parsePickerOptions(result: unknown): PickerOptions {
       throw new Error("Picker options returned an invalid provider.");
     }
     seenKeys.add(entry.key);
-    providers.push({ key: entry.key, label: entry.label, badge: entry.badge ?? undefined, description: entry.description ?? undefined });
+    const record = entry as Record<string, unknown>;
+    const text = (value: unknown) => (typeof value === "string" && value.trim() ? value : undefined);
+    const rawAction = record.auth_action;
+    let authAction: PickerAuthAction | undefined;
+    if (rawAction && typeof rawAction === "object" && !Array.isArray(rawAction)) {
+      const a = rawAction as Record<string, unknown>;
+      if ([a.extension, a.workflow, a.kind, a.method, a.model_provider].every(v => typeof v === "string")) {
+        authAction = { extension: a.extension as string, workflow: a.workflow as string, kind: a.kind as string,
+          method: a.method as string, model_provider: a.model_provider as string };
+      }
+    }
+    const state = text(record.config_state);
+    providers.push({ key: entry.key, label: entry.label, badge: entry.badge ?? undefined, description: entry.description ?? undefined,
+      config_state: state === "configured" || state === "misconfigured" || state === "unconfigured" ? state : undefined,
+      reason: text(record.reason), action: text(record.action), auth_action: authAction });
   }
   return { modes, providers, help: result.help, can_select: result.can_select };
 }
